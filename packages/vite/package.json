@@ -1,0 +1,13 @@
+{
+  "name": "@sigil/vite",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "vite": "8.3.8"
+  }
+}

@@ -187,6 +187,9 @@ importers:
       '@sigil/terminal':
         specifier: workspace:*
         version: link:packages/terminal
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:packages/vite
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -241,6 +244,10 @@ importers:
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
+    devDependencies:
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:../../packages/vite
 
   examples/effect-ui-kit:
     dependencies:
@@ -256,6 +263,10 @@ importers:
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
+    devDependencies:
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:../../packages/vite
 
   examples/notes:
     dependencies:
@@ -271,6 +282,10 @@ importers:
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
+    devDependencies:
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:../../packages/vite
 
   examples/react-kit:
     dependencies:
@@ -292,6 +307,10 @@ importers:
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
+    devDependencies:
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:../../packages/vite
 
   examples/terminal:
     dependencies:
@@ -316,6 +335,10 @@ importers:
       sigil:
         specifier: workspace:*
         version: link:../../packages/sigil
+    devDependencies:
+      '@sigil/vite':
+        specifier: workspace:*
+        version: link:../../packages/vite
 
   packages/effect-ui:
     dependencies:
@@ -367,6 +390,12 @@ importers:
       sigil:
         specifier: workspace:*
         version: link:../sigil
+
+  packages/vite:
+    dependencies:
+      vite:
+        specifier: 8.3.8
+        version: 8.3.8(@types/node@26.6.12)
 
 packages:
 

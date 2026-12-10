@@ -13,5 +13,8 @@
     "@sigil/kit": "workspace:*",
     "effect": "4.2.0",
     "@sigil/jsx": "workspace:*"
+  },
+  "devDependencies": {
+    "@sigil/vite": "workspace:*"
   }
 }
