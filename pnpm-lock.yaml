@@ -171,7 +171,31 @@ importers:
         version: 0.70.0
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(vitest@5.1.0(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.11)))
+        version: 4.2.0(effect@4.2.0)(vitest@5.1.0(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.12)))
+      '@sigil/effect-ui':
+        specifier: workspace:*
+        version: link:packages/effect-ui
+      '@sigil/jsx':
+        specifier: workspace:*
+        version: link:packages/jsx
+      '@sigil/kit':
+        specifier: workspace:*
+        version: link:packages/kit
+      '@sigil/react':
+        specifier: workspace:*
+        version: link:packages/react
+      '@sigil/terminal':
+        specifier: workspace:*
+        version: link:packages/terminal
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.3)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -184,17 +208,26 @@ importers:
       prettier:
         specifier: 3.10.1
         version: 3.10.1
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      sigil:
+        specifier: workspace:*
+        version: link:packages/sigil
       typescript:
         specifier: 7.0.2
         version: 7.0.2
       vite:
         specifier: 8.3.8
-        version: 8.3.8(@types/node@26.6.11)
+        version: 8.3.8(@types/node@26.6.12)
       vitest:
         specifier: 5.1.0
-        version: 5.1.0(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.11))
+        version: 5.1.0(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.12))
 
-  examples/notes:
+  examples/dashboard:
     dependencies:
       '@sigil/kit':
         specifier: workspace:*
@@ -206,6 +239,96 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sigil
 
+  examples/effect-ui-kit:
+    dependencies:
+      '@sigil/effect-ui':
+        specifier: workspace:*
+        version: link:../../packages/effect-ui
+      '@sigil/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../../packages/sigil
+
+  examples/notes:
+    dependencies:
+      '@sigil/jsx':
+        specifier: workspace:*
+        version: link:../../packages/jsx
+      '@sigil/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../../packages/sigil
+
+  examples/react-kit:
+    dependencies:
+      '@sigil/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@sigil/react':
+        specifier: workspace:*
+        version: link:../../packages/react
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      sigil:
+        specifier: workspace:*
+        version: link:../../packages/sigil
+
+  examples/terminal:
+    dependencies:
+      '@sigil/kit':
+        specifier: workspace:*
+        version: link:../../packages/kit
+      '@sigil/terminal':
+        specifier: workspace:*
+        version: link:../../packages/terminal
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../../packages/sigil
+
+  examples/todos:
+    dependencies:
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../../packages/sigil
+
+  packages/effect-ui:
+    dependencies:
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../sigil
+
+  packages/jsx:
+    dependencies:
+      sigil:
+        specifier: workspace:*
+        version: link:../sigil
+
   packages/kit:
     dependencies:
       effect:
@@ -215,11 +338,32 @@ importers:
         specifier: workspace:*
         version: link:../sigil
 
+  packages/react:
+    dependencies:
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      sigil:
+        specifier: workspace:*
+        version: link:../sigil
+
   packages/sigil:
     dependencies:
       effect:
         specifier: 4.2.0
         version: 4.2.0
+
+  packages/terminal:
+    dependencies:
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      sigil:
+        specifier: workspace:*
+        version: link:../sigil
 
 packages:
 
@@ -535,8 +679,16 @@ packages:
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
-  '@types/node@26.6.11':
-    resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
+  '@types/node@26.6.12':
+    resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
+  '@types/react-dom@19.3.0':
+    resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
+    peerDependencies:
+      '@types/react': ^19.3.0
+
+  '@types/react@19.3.3':
+    resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
 
   '@types/whatwg-mimetype@3.0.2':
     resolution: {integrity: sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA==}
@@ -689,6 +841,9 @@ packages:
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
+
+  csstype@3.2.4:
+    resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
@@ -844,10 +999,22 @@ packages:
     engines: {node: '>=14'}
     hasBin: true
 
+  react-dom@19.3.1:
+    resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
+    peerDependencies:
+      react: ^19.3.1
+
+  react@19.3.1:
+    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
+    engines: {node: '>=0.10.0'}
+
   rolldown@1.2.19:
     resolution: {integrity: sha512-QIiV1J9d0pzN4jeeTH4sjPy0AZ6cAy2cG0ExeoE1+U8Rvj+hR3gYkokx0YbeUNGlZqiQJJ2utcETe0oKXwzsuA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
+
+  scheduler@0.28.0:
+    resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
@@ -1017,10 +1184,10 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.70.0
       '@effect/tsgo-win32-x64': 0.70.0
 
-  '@effect/vitest@4.2.0(effect@4.2.0)(vitest@5.1.0(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.11)))':
+  '@effect/vitest@4.2.0(effect@4.2.0)(vitest@5.1.0(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.12)))':
     dependencies:
       effect: 4.2.0
-      vitest: 5.1.0(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.11))
+      vitest: 5.1.0(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.12))
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
@@ -1181,15 +1348,23 @@ snapshots:
 
   '@types/estree@1.0.11': {}
 
-  '@types/node@26.6.11':
+  '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
+
+  '@types/react-dom@19.3.0(@types/react@19.3.3)':
+    dependencies:
+      '@types/react': 19.3.3
+
+  '@types/react@19.3.3':
+    dependencies:
+      csstype: 3.2.4
 
   '@types/whatwg-mimetype@3.0.2': {}
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -1251,14 +1426,14 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@vitest/mocker@5.1.0(vite@8.3.8(@types/node@26.6.11))':
+  '@vitest/mocker@5.1.0(vite@8.3.8(@types/node@26.6.12))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.0
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 8.3.8(@types/node@26.6.11)
+      vite: 8.3.8(@types/node@26.6.12)
 
   '@vitest/spy@5.1.0': {}
 
@@ -1266,9 +1441,11 @@ snapshots:
 
   buffer-image-size@0.6.4:
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
 
   chai@6.3.0: {}
+
+  csstype@3.2.4: {}
 
   detect-libc@2.1.2: {}
 
@@ -1293,7 +1470,7 @@ snapshots:
 
   happy-dom@21.0.4:
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       '@types/whatwg-mimetype': 3.0.2
       '@types/ws': 8.18.2
       buffer-image-size: 0.6.4
@@ -1395,6 +1572,13 @@ snapshots:
 
   prettier@3.10.1: {}
 
+  react-dom@19.3.1(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      scheduler: 0.28.0
+
+  react@19.3.1: {}
+
   rolldown@1.2.19:
     dependencies:
       '@oxc-project/types': 0.156.0
@@ -1416,6 +1600,8 @@ snapshots:
       '@rolldown/binding-wasm32-wasi': 1.2.19
       '@rolldown/binding-win32-arm64-msvc': 1.2.19
       '@rolldown/binding-win32-x64-msvc': 1.2.19
+
+  scheduler@0.28.0: {}
 
   source-map-js@1.3.0: {}
 
@@ -1458,7 +1644,7 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  vite@8.3.8(@types/node@26.6.11):
+  vite@8.3.8(@types/node@26.6.12):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -1466,13 +1652,13 @@ snapshots:
       rolldown: 1.2.19
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       fsevents: 2.3.3
 
-  vitest@5.1.0(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.11)):
+  vitest@5.1.0(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.12)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.0(vite@8.3.8(@types/node@26.6.11))
+      '@vitest/mocker': 5.1.0(vite@8.3.8(@types/node@26.6.12))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -1483,10 +1669,10 @@ snapshots:
       tinybench: 6.2.5
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
-      vite: 8.3.8(@types/node@26.6.11)
+      vite: 8.3.8(@types/node@26.6.12)
       why-is-node-running: 3.2.1
     optionalDependencies:
-      '@types/node': 26.6.11
+      '@types/node': 26.6.12
       happy-dom: 21.0.4
     transitivePeerDependencies:
       - msw

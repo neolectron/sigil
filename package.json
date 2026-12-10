@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.9.0",
   "scripts": {
     "dev": "pnpm -F @sigil/example-notes dev",
-    "build": "pnpm -F @sigil/example-notes build",
+    "build": "pnpm -r --filter './examples/*' --if-present build",
     "check": "pnpm build && tsc --noEmit && oxlint && prettier --check .",
     "test": "vitest run",
     "bench": "node packages/sigil/bench/signals.ts",
@@ -21,6 +21,17 @@
     "prettier": "3.10.1",
     "typescript": "7.0.2",
     "vite": "8.3.8",
-    "vitest": "5.1.0"
+    "vitest": "5.1.0",
+    "sigil": "workspace:*",
+    "@sigil/jsx": "workspace:*",
+    "@sigil/kit": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/node": "26.6.12",
+    "@sigil/react": "workspace:*",
+    "@sigil/effect-ui": "workspace:*",
+    "@sigil/terminal": "workspace:*"
   }
 }

@@ -5,9 +5,10 @@ export default defineConfig({
     include: [
       "packages/*/test/**/*.test.{ts,tsx}",
       "examples/*/src/**/*.test.{ts,tsx}",
+      "examples/*/test/**/*.test.{ts,tsx}",
     ],
     environment: "happy-dom",
-    benchmark: { include: ["packages/*/test/**/*.bench.ts"] },
   },
-  resolve: { dedupe: ["effect"] },
+  oxc: { jsx: { runtime: "automatic", importSource: "@sigil/jsx" } },
+  resolve: { dedupe: ["effect", "react", "react-dom"] },
 })

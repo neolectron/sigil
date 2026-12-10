@@ -15,6 +15,30 @@ export const listen = <K extends keyof DocumentEventMap>(
 const focusable =
   "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])"
 
+const nextFrame: Effect.Effect<void> = Effect.callback<void>((resume) => {
+  const id = requestAnimationFrame(() => resume(Effect.void))
+  return Effect.sync(() => cancelAnimationFrame(id))
+})
+
+/**
+ * Waits until `element()` is attached and not hidden, for at most `frames`
+ * animation frames. A machine cannot assume when its renderer commits:
+ * sigil's DOM host applies a prop bag synchronously, effect/ui renders on
+ * its next scheduled pass, React on its next commit.
+ */
+export const whenVisible = Effect.fnUntraced(function* (
+  element: () => HTMLElement | null,
+  frames = 10,
+) {
+  yield* Effect.yieldNow
+  for (let i = 0; i < frames; i++) {
+    const el = element()
+    if (el !== null && el.isConnected && !el.hidden) return el
+    yield* nextFrame
+  }
+  return element()
+})
+
 export const focusFirst = (container: HTMLElement | null): void => {
   const first = container?.querySelector<HTMLElement>(focusable) ?? container
   first?.focus()

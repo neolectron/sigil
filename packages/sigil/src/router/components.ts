@@ -7,7 +7,14 @@ import {
   untrack,
   watch,
 } from "../signal/core.ts"
-import { type Child, element, nodes, type Props, view } from "../dom/render.ts"
+import {
+  type Child,
+  component,
+  element,
+  nodes,
+  type Props,
+  view,
+} from "../render/view.ts"
 import type { Location } from "./history.ts"
 import {
   type AnyRoute,
@@ -66,7 +73,9 @@ const renderMatch =
         }
         return nodes(() => {
           const Component = match.component()
-          return Component === undefined ? Outlet() : untrack(Component)
+          return Component === undefined
+            ? Outlet(undefined)
+            : untrack(Component)
         })
       })
     })
@@ -96,8 +105,9 @@ const MatchAt = (router: Router, depth: number): Child => {
 }
 
 /** Renders the child match of the route that renders it. */
-export const Outlet = (): Child =>
-  MatchAt(readContext(RouterKey), readContext(DepthKey))
+export const Outlet = component((): Child =>
+  MatchAt(readContext(RouterKey), readContext(DepthKey)),
+)
 
 /** Makes `router` available to Links and `useMatch` outside the RouterView, such as in portals. */
 export const RouterProvider = (props: {
@@ -194,43 +204,44 @@ const isActive = (
  * on hover and focus after `preloadDelay` (cancelled if the pointer leaves),
  * and marks itself `data-status="active"` / `aria-current="page"`.
  */
-export const Link = <T extends AnyTypedRoute>(props: LinkProps<T>): Child => {
-  const router = readContext(RouterKey)
-  const { to, params, search, hash, preload, children, ...rest } =
-    props as LinkProps<T> & {
-      readonly params?: Record<string, unknown>
-      readonly search?: Record<string, unknown>
-      readonly hash?: string
-    }
-  const href = printHref(to, { params, search, hash })
-  const intent = preload ?? router.defaults.preload
-  return element("a", {
-    ...rest,
-    href,
-    "data-status": () =>
-      isActive(router.location(), href, false) ? "active" : undefined,
-    "aria-current": () =>
-      isActive(router.location(), href, true) ? "page" : undefined,
-    onClick: (event: MouseEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      )
-        return
-      event.preventDefault()
-      router.navigate(href)
-    },
-    onMouseEnter: () => intent === "intent" && router.preload(href),
-    onFocus: () => intent === "intent" && router.preload(href),
-    onTouchStart: () => intent === "intent" && router.preload(href),
-    onMouseLeave: () => router.cancelPreload(href),
-    children,
+export const Link: <T extends AnyTypedRoute>(props: LinkProps<T>) => Child =
+  component(<T extends AnyTypedRoute>(props: LinkProps<T>): Child => {
+    const router = readContext(RouterKey)
+    const { to, params, search, hash, preload, children, ...rest } =
+      props as LinkProps<T> & {
+        readonly params?: Record<string, unknown>
+        readonly search?: Record<string, unknown>
+        readonly hash?: string
+      }
+    const href = printHref(to, { params, search, hash })
+    const intent = preload ?? router.defaults.preload
+    return element("a", {
+      ...rest,
+      href,
+      "data-status": () =>
+        isActive(router.location(), href, false) ? "active" : undefined,
+      "aria-current": () =>
+        isActive(router.location(), href, true) ? "page" : undefined,
+      onClick: (event: MouseEvent) => {
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        )
+          return
+        event.preventDefault()
+        router.navigate(href)
+      },
+      onMouseEnter: () => intent === "intent" && router.preload(href),
+      onFocus: () => intent === "intent" && router.preload(href),
+      onTouchStart: () => intent === "intent" && router.preload(href),
+      onMouseLeave: () => router.cancelPreload(href),
+      children,
+    })
   })
-}
 
 /** A thin bar while a navigation loads, for the layout. */
 export const usePending = (): Accessor<boolean> =>

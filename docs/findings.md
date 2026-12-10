@@ -1,0 +1,67 @@
+# Findings log
+
+A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
+Evidence lives in the linked code, tests and research files.
+
+## 2026-12-10 — renderers as a port, the builder, adapters
+
+### About sigil
+
+- **The renderer was already almost a port.** Owners, `watch`, `fork`/`resource`/`action` and machines never
+  touched the DOM. Only the region, `For` and `element` code did, through ten operations. Pulling them out into
+  `Host` ([render/view.ts](../packages/sigil/src/render/view.ts)) changed no test: 27 passed before and after.
+- **Views no longer know their host.** A `View` is `{ build }`; the host comes from `withHost` while building and
+  is captured by each region and list for later updates. The same `App()` renders to the DOM
+  ([dom/host.ts](../packages/sigil/src/dom/host.ts)), to an HTML string or an in-memory tree
+  ([tree/host.ts](../packages/sigil/src/tree/host.ts)), or to a terminal (`@sigil/terminal`). Server
+  rendering fell out of the tree host for free: `renderToString(view)`.
+- **The builder types what JSX cannot.** `View<"li">` carries its root tag, and a per-tag content model says
+  `ul` takes only `li`, `tr` only `td | th`, `input` nothing. `For`, `Show` and `component` keep the tag of what
+  they return, so a component returning `h.li(...)` fits in a list. These checks are `@ts-expect-error` lines in
+  [builder.test.ts](../packages/sigil/test/builder.test.ts), so they are enforced by `tsc`. JSX cannot do this:
+  every JSX expression has the single type `JSX.Element` (TypeScript issues #14729 and #21699 are still open;
+  [research](research/renderers-and-bindings.md)).
+- **JSX is now an adapter, not the API.** `@sigil/jsx` is a 50-line `jsxImportSource` that produces the same
+  Views. The notes example still uses it; the todos and dashboard examples use only `h`.
+- **Components must be lazy.** With JSX the runtime called components when building. With plain function calls,
+  `App()` would run before any owner exists, so `useMachine` or `readContext` would fail. `component(fn)` defers
+  `fn` to build time, under the inserting owner. The router's `Link` and `Outlet` became `component`s too.
+- **`Show` needed separate types for its two branches**, otherwise TypeScript inferred the branch type from
+  `fallback` and rejected a different `children` tag.
+- **Fine-grained updates are measurable.** The dashboard counts DOM mutations with a `MutationObserver`: each
+  market tick costs 3 mutations (price text, change text, change class), whatever the table size
+  ([examples/dashboard](../examples/dashboard)).
+- **Statecharts make "is the timer still running?" disappear.** The dashboard's price loop is an effect of the
+  `Live` state; `Pause` and `Disconnect` interrupt it. The test drives it with `TestClock` and checks that no
+  tick happens while paused ([connection.test.ts](../examples/dashboard/test/connection.test.ts)).
+- **Debouncing is a forked sleep in a watcher.** Each keystroke reruns the watcher, which interrupts the
+  previous sleep fiber; no timer ids, no cleanup code.
+- **happy-dom quirk:** `click()` on a checkbox fires `change` only when the element is attached to the
+  document. Tests attach their container to `document.body`.
+
+- **The adapters reused the kit unchanged** across five renderers, after two kit fixes they surfaced:
+  renderer-neutral key events in `Tabs`, and `whenVisible` before focusing the dialog (effect/ui in Chrome
+  renders one pass later, so focus was silently lost). Both found by driving the examples in headless Chrome.
+- **Bundle reality:** dashboard 22 kB gzip (sigil + Effect core), todos 48 kB (router, Schema, KeyValueStore),
+  React or effect/ui plus sigil ~85 kB.
+
+### About other products
+
+- **Every renderer port converges on ~8–11 operations** (Solid universal 10, Vue nodeOps 10+4, Effect UI host
+  11+11 optional, React reconciler ~40). sigil's has 11, including `createFragment` and `createMarker`, which
+  a terminal or native tree must emulate (the tree host does it with plain objects).
+- **Effect UI already has the best non-JSX story in the Effect world**: its OpenTUI builder rejects text in
+  layout tags at compile time and its `.children()` carries each child's Effect requirements. sigil's builder
+  types structure but not requirements; that is a possible next step.
+- **zag-js needs one `normalizeProps` per framework** because React wants `tabIndex`/`className` and the DOM
+  wants `tabindex`/`class`. sigil's kit returns DOM-style bags and each adapter normalises them.
+- **Binding external stores to React** is a solved pattern (`useSyncExternalStore`, a cached snapshot, a
+  selector). effect-atom's React binding caches one store per atom; XState's adds a comparator.
+
+See also: [adapters/](adapters/) for each binding, and [research/renderers-and-bindings.md](research/renderers-and-bindings.md).
+
+## 2026-12-10 — first proof of concept
+
+See [design.md](design.md) and [comparison.md](comparison.md): signals instead of a VDOM, statecharts with
+state-scoped Effects, a TanStack-style router on FindMyWay, the browser walkthrough that found the region
+leak, and the signal benchmark against Effect Atom.

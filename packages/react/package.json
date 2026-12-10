@@ -1,0 +1,16 @@
+{
+  "name": "@sigil/react",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "sigil": "workspace:*"
+  },
+  "peerDependencies": {
+    "effect": "4.2.0",
+    "react": "19.3.1"
+  }
+}

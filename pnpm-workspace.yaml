@@ -4,3 +4,4 @@ packages:
 minimumReleaseAgeExclude:
   - "effect@4.2.0"
   - "@effect/vitest@4.2.0"
+  - "@types/node@26.6.12"

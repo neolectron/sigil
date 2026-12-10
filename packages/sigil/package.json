@@ -6,10 +6,10 @@
   "exports": {
     "./signal": "./src/signal/index.ts",
     "./machine": "./src/machine/index.ts",
+    "./render": "./src/render/index.ts",
     "./dom": "./src/dom/index.ts",
-    "./router": "./src/router/index.ts",
-    "./jsx-runtime": "./src/dom/jsx-runtime.ts",
-    "./jsx-dev-runtime": "./src/dom/jsx-runtime.ts"
+    "./tree": "./src/tree/index.ts",
+    "./router": "./src/router/index.ts"
   },
   "peerDependencies": {
     "effect": "4.2.0"

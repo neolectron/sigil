@@ -1,5 +1,5 @@
 import { Dialog, Tabs } from "@sigil/kit"
-import { useMachine } from "sigil/dom"
+import { useMachine } from "sigil/machine"
 import { signal } from "sigil/signal"
 
 const sections = ["profile", "danger"] as const

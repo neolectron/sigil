@@ -1,0 +1,216 @@
+import { Schema } from "effect"
+import { Dialog, Tabs } from "@sigil/kit"
+import { Island } from "@sigil/effect-ui"
+import { Component, Mount, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { h as sigil } from "sigil/dom"
+import { computed, signal } from "sigil/signal"
+import {
+  DialogEvent,
+  DialogMachine,
+  DialogState,
+  TabsEvent,
+  TabsMachine,
+  TabsState,
+} from "./kit.ts"
+
+const sections = ["Profile", "Billing", "Danger"]
+
+const SettingsTabsMessage = UiSchema.TaggedEnum({
+  ChangedTabs: { state: TabsState },
+  SentTabs: { events: Schema.Array(TabsEvent) },
+})
+
+export const SettingsTabs = Html.component({
+  name: "SettingsTabs",
+  props: Schema.Struct({ id: Schema.String }),
+  model: Schema.Struct({ tabs: TabsState }),
+  message: SettingsTabsMessage,
+})
+  .make({
+    init: () => ({ tabs: TabsMachine.initial({ values: sections }) }),
+    update: {
+      ChangedTabs: ($, { state }) => $.evolve({ tabs: state }),
+      SentTabs: ($, { events }) => $.run(TabsMachine.send(events)),
+    },
+    subscriptions: () => [
+      TabsMachine.changes((state) =>
+        SettingsTabsMessage.ChangedTabs({ state }),
+      ),
+    ],
+    view: (h, model) => {
+      const { handle, spread } = TabsMachine.view({
+        state: model.tabs,
+        input: { values: sections },
+        id: h.props.id,
+        sent: (events) => SettingsTabsMessage.SentTabs({ events }),
+      })
+      const tabs = Tabs.connect(handle)
+      return spread(h.section.class("tabs"), tabs.root()).children(
+        spread(h.div, tabs.list()).children(
+          sections.map((section) =>
+            spread(h.button.key(section), tabs.trigger(section)()).children(
+              section,
+            ),
+          ),
+        ),
+        sections.map((section) =>
+          spread(
+            h.div.key(`panel-${section}`),
+            tabs.content(section)(),
+          ).children(
+            h.p(
+              `${section} settings, rendered by effect/ui, selected by a sigil machine.`,
+            ),
+          ),
+        ),
+      )
+    },
+  })
+  .pipe(
+    Component.provide((props: { readonly id: string }) =>
+      TabsMachine.layer({ values: sections }, props.id),
+    ),
+  )
+
+const DeleteDialogMessage = UiSchema.TaggedEnum({
+  ChangedDialog: { state: DialogState },
+  SentDialog: { events: Schema.Array(DialogEvent) },
+  ClickedDelete: {},
+})
+
+export const DeleteDialog = Html.component({
+  name: "DeleteDialog",
+  props: Schema.Struct({ id: Schema.String }),
+  model: Schema.Struct({ dialog: DialogState, deleted: Schema.Boolean }),
+  message: DeleteDialogMessage,
+})
+  .make({
+    init: () => ({ dialog: DialogMachine.initial({}), deleted: false }),
+    update: {
+      ChangedDialog: ($, { state }) => $.evolve({ dialog: state }),
+      SentDialog: ($, { events }) => $.run(DialogMachine.send(events)),
+      ClickedDelete: ($) =>
+        $.evolve({ deleted: true }).run(
+          DialogMachine.send([{ _tag: "Close" }]),
+        ),
+    },
+    subscriptions: () => [
+      DialogMachine.changes((state) =>
+        DeleteDialogMessage.ChangedDialog({ state }),
+      ),
+    ],
+    view: (h, model) => {
+      const { handle, spread } = DialogMachine.view({
+        state: model.dialog,
+        input: {},
+        id: h.props.id,
+        sent: (events) => DeleteDialogMessage.SentDialog({ events }),
+      })
+      const dialog = Dialog.connect(handle)
+      return h.section
+        .class("dialog")
+        .children(
+          spread(h.button, dialog.trigger()).children("Delete account…"),
+          model.deleted &&
+            h.p.attr("role", "status").children("Account deleted."),
+          spread(h.div.class("backdrop"), dialog.backdrop()),
+          spread(h.div.class("content"), dialog.content()).children(
+            spread(h.h2, dialog.title()).children("Delete the account?"),
+            spread(h.p, dialog.description()).children(
+              "Escape, a click outside or Cancel close it.",
+            ),
+            h.button
+              .on("click", DeleteDialogMessage.ClickedDelete())
+              .children("Delete"),
+            spread(h.button, dialog.closeTrigger()).children("Cancel"),
+          ),
+        )
+    },
+  })
+  .pipe(
+    Component.provide((props: { readonly id: string }) =>
+      DialogMachine.layer({}, props.id),
+    ),
+  )
+
+/**
+ * A sigil island: a fine-grained list. Adding an item inserts one row; the total is one text node
+ * that updates in place. effect/ui owns `step` and hears the total through `emit`.
+ */
+const Tally = Island.make(
+  "Tally",
+  { step: Schema.Number },
+  (args, emit: (total: number) => void) => {
+    const items = signal<ReadonlyArray<number>>([])
+    const total = computed(() => items().reduce((sum, n) => sum + n, 0))
+    return sigil.div(
+      { class: "island" },
+      sigil.button(
+        {
+          onClick: () => {
+            items.update((list) => [...list, args().step])
+            emit(total())
+          },
+        },
+        () => `Add ${args().step}`,
+      ),
+      sigil.output(() => `total ${total()}`),
+      sigil.ul(() => items().map((n) => sigil.li(String(n)))),
+    )
+  },
+)
+
+const AppMessage = UiSchema.TaggedEnum({
+  ClickedStep: { step: Schema.Number },
+  ClickedToggleIsland: {},
+  ReportedTotal: { total: Schema.Number },
+})
+
+export const App = Html.component({
+  name: "App",
+  model: Schema.Struct({
+    step: Schema.Number,
+    island: Schema.Boolean,
+    total: Schema.Number,
+  }),
+  message: AppMessage,
+}).make({
+  init: () => ({ step: 1, island: true, total: 0 }),
+  update: {
+    ClickedStep: ($, { step }) => $.evolve({ step }),
+    ClickedToggleIsland: ($) => $.evolve({ island: (island) => !island }),
+    ReportedTotal: ($, { total }) => $.evolve({ total }),
+  },
+  view: (h, model) =>
+    h.main.children(
+      h.h1("sigil machines and islands in effect/ui"),
+      h.h2("Tabs (kit machine, effect/ui markup)"),
+      SettingsTabs(h, { props: { id: "settings" } }),
+      h.h2("Dialog (kit machine, effect/ui markup)"),
+      DeleteDialog(h, { props: { id: "delete" } }),
+      h.h2("sigil island"),
+      h.p.children(
+        "Step: ",
+        [1, 5, 10].map((step) =>
+          h.button
+            .key(`step-${step}`)
+            .attr("aria-pressed", `${model.step === step}`)
+            .on("click", AppMessage.ClickedStep({ step }))
+            .children(String(step)),
+        ),
+        h.button
+          .on("click", AppMessage.ClickedToggleIsland())
+          .children(model.island ? "Unmount island" : "Mount island"),
+      ),
+      h.p
+        .attr("role", "status")
+        .children(`effect/ui heard total ${model.total}`),
+      model.island &&
+        h.div.onMount(
+          Tally({ step: model.step }).pipe(
+            Mount.map((total) => AppMessage.ReportedTotal({ total })),
+          ),
+        ),
+    ),
+})

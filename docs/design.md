@@ -60,7 +60,11 @@ resource(key, (k) => loadEffect(k)) // AsyncResult<A, E>; a new key interrupts t
 action((input) => mutateEffect(input)) // run / result / pending; latest call wins
 ```
 
-## 2. DOM: regions instead of a VDOM
+## 2. Views: regions instead of a VDOM
+
+Since the adapters work, the code below lives in `render/view.ts` behind a `Host` port; the DOM is one host
+among several. See [adapters/README.md](adapters/README.md). The default syntax is the typed `h` builder;
+JSX is the optional `@sigil/jsx` package.
 
 [`dom/render.ts`](../packages/sigil/src/dom/render.ts). JSX builds `View`s lazily under the inserting owner.
 

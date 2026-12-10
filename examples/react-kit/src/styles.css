@@ -1,0 +1,47 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem;
+  color: #1d1d1f;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid #ccc;
+  margin-bottom: 1rem;
+}
+
+[role="tab"] {
+  border: 0;
+  background: none;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+
+[role="tab"][data-state="active"] {
+  border-bottom: 2px solid #3366ff;
+  font-weight: 600;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.35);
+}
+
+.dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  max-width: 24rem;
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  background: white;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.25);
+}
+
+.backdrop[hidden],
+.dialog[hidden] {
+  display: none;
+}

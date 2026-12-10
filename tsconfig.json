@@ -14,7 +14,7 @@
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "sigil",
+    "jsxImportSource": "@sigil/jsx",
     "types": ["vite/client"],
     "plugins": [
       {

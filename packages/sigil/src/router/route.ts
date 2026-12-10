@@ -1,5 +1,5 @@
 import { Data, type Effect, Option, Schema } from "effect"
-import type { Child } from "../dom/render.ts"
+import type { Child } from "../render/view.ts"
 
 /**
  * Routes form a tree, as in TanStack Router: a route with children is a

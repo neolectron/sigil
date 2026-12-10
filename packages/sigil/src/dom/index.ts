@@ -1,17 +1,3 @@
-export {
-  append,
-  type Child,
-  type Component,
-  element,
-  For,
-  isView,
-  nodes,
-  type Props,
-  render,
-  renderSync,
-  Show,
-  view,
-  type View,
-} from "./render.ts"
-export { type MachineHandle, useMachine } from "./machine.ts"
-export { Fragment } from "./jsx-runtime.ts"
+export * from "../render/index.ts"
+export { domHost, render, renderSync } from "./host.ts"
+export { type ChildrenOf, h, type H, type HProps } from "./h.ts"

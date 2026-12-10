@@ -1,4 +1,11 @@
-import { type Child, component, element, type Props } from "./render.ts"
+import { type Child, component, element, type Props } from "sigil/render"
+
+/**
+ * The optional JSX adapter: `jsxImportSource: "@sigil/jsx"`. It produces the
+ * same Views as `h`, so JSX and builder code mix freely. JSX cannot type
+ * children (every expression is `JSX.Element`), so use `h` where the content
+ * model matters.
+ */
 
 type Accessible<A> = A | (() => A)
 
@@ -31,7 +38,7 @@ export const jsx = (
     ? element(type, props)
     : type === Fragment
       ? (props["children"] as Child)
-      : component(type as (props: Props) => Child, props)
+      : component(type as (props: Props) => Child)(props)
 
 export const jsxs = jsx
 export const jsxDEV = jsx

@@ -1,0 +1,14 @@
+{
+  "name": "@sigil/jsx",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/jsx-runtime.ts",
+    "./jsx-runtime": "./src/jsx-runtime.ts",
+    "./jsx-dev-runtime": "./src/jsx-runtime.ts"
+  },
+  "dependencies": {
+    "sigil": "workspace:*"
+  }
+}

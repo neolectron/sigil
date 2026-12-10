@@ -1,7 +1,6 @@
 import { Effect } from "effect"
-import type { MachineHandle } from "sigil/dom"
 import { Machine } from "sigil/machine"
-import { focusFirst, listen, trapFocus } from "./dom.ts"
+import { focusFirst, listen, trapFocus, whenVisible } from "./dom.ts"
 
 /**
  * Dialog behaviour with no markup: open state, dismissal (Escape, pointer
@@ -79,8 +78,7 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
       tags: ["overlay"],
       entry: Effect.fnUntraced(function* ({ props, scope }) {
         props.onOpenChange?.(true)
-        yield* Effect.yieldNow
-        focusFirst(scope.element("content"))
+        focusFirst(yield* whenVisible(() => scope.element("content")))
       }),
       exit: ({ props, scope }) =>
         Effect.sync(() => {
@@ -120,7 +118,7 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
 
 /** Turns the running machine into prop bags, one per anatomy part. */
 export const connect = (
-  dialog: MachineHandle<DialogState, DialogEvent, DialogProps>,
+  dialog: Machine.Handle<DialogState, DialogEvent, DialogProps>,
 ) => {
   const { scope } = dialog.service
   const isOpen = () => dialog.matches("Open")

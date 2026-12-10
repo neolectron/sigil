@@ -2,7 +2,8 @@ import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
-import { type Child, renderSync, useMachine } from "sigil/dom"
+import { type Child, renderSync } from "sigil/dom"
+import { useMachine } from "sigil/machine"
 import { signal } from "sigil/signal"
 
 const disposers: Array<() => void> = []

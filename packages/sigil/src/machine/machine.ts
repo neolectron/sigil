@@ -176,6 +176,19 @@ export const transition = <S extends Tagged, E extends Tagged, P, I, R>(
 
 export type Listener<S> = (state: S) => void
 
+/**
+ * What `connect` functions take: the renderer-neutral face of a running
+ * machine. A renderer adapter makes `state` reactive in its own terms (a
+ * signal in sigil, a `useSyncExternalStore` snapshot in React, a Model field
+ * in effect/ui), so one `connect` serves every renderer.
+ */
+export interface Handle<S extends Tagged, E extends Tagged, P> {
+  readonly state: () => S
+  readonly send: (event: E) => void
+  readonly service: Service<S, E, P>
+  readonly matches: (...tags: ReadonlyArray<S["_tag"]>) => boolean
+}
+
 /** A running machine: a tiny external store plus `send`. */
 export interface Service<S extends Tagged, E extends Tagged, P> {
   readonly state: () => S

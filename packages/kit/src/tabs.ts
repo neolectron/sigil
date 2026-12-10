@@ -1,4 +1,3 @@
-import type { MachineHandle } from "sigil/dom"
 import { Machine } from "sigil/machine"
 
 /**
@@ -103,7 +102,7 @@ const keys: Record<string, TabsEvent> = {
 }
 
 export const connect = (
-  tabs: MachineHandle<TabsState, TabsEvent, TabsProps>,
+  tabs: Machine.Handle<TabsState, TabsEvent, TabsProps>,
 ) => {
   const { scope } = tabs.service
   const value = () => tabs.state().value
@@ -114,7 +113,10 @@ export const connect = (
     list: () => ({
       ...parts.list,
       role: "tablist",
-      onKeyDown: (event: KeyboardEvent) => {
+      onKeyDown: (event: {
+        readonly key: string
+        readonly preventDefault: () => void
+      }) => {
         const move = keys[event.key]
         if (move === undefined) return
         event.preventDefault()

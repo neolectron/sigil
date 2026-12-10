@@ -8,19 +8,7 @@ import {
   watch,
 } from "../signal/core.ts"
 import { ServicesKey } from "../signal/effect.ts"
-import * as Machine from "../machine/machine.ts"
-
-export interface MachineHandle<
-  S extends Machine.Tagged,
-  E extends Machine.Tagged,
-  P,
-> {
-  readonly state: Accessor<S>
-  readonly send: (event: E) => void
-  readonly service: Machine.Service<S, E, P>
-  /** Reads the state reactively; use it in `connect` so prop bags update fine-grained. */
-  readonly matches: (...tags: ReadonlyArray<S["_tag"]>) => boolean
-}
+import * as Machine from "./machine.ts"
 
 /**
  * sigil's adapter for a machine, the analogue of zag's `useMachine`: starts it
@@ -38,7 +26,7 @@ export const useMachine = <
   machine: Machine.Machine<S, E, P, I, R>,
   input: I | Accessor<I>,
   options?: Machine.StartOptions,
-): MachineHandle<S, E, P> => {
+): Machine.Handle<S, E, P> => {
   const read =
     typeof input === "function" ? (input as Accessor<I>) : () => input
   const services = readContext(ServicesKey) as Context.Context<R>

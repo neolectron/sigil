@@ -11,13 +11,22 @@ A proof-of-concept Effect frontend framework:
 - **Effect for everything async**: loaders, guards, actions and machine effects are Effects with typed errors,
   services from one Layer, and cancellation by fiber interruption.
 
-```tsx
+- **Rendering is a port.** Views are host-independent; hosts exist for the DOM, strings/trees (SSR) and the
+  terminal, and bindings let React and effect/ui drive the same machines. The default syntax is a typed builder
+  (`h.ul(h.li(...))`, where `ul` only accepts `li`); JSX is optional (`@sigil/jsx`).
+
+```ts
 const counter = signal(0)
-<button onClick={() => counter.update((n) => n + 1)}>clicked {counter} times</button>
+h.button(
+  { onClick: () => counter.update((n) => n + 1) },
+  "clicked ",
+  counter,
+  " times",
+)
 
 const api = Dialog.connect(useMachine(Dialog.machine, { modal: true }))
-<button bind={api.trigger}>Open</button>
-<div bind={api.content}>…</div>
+h.button({ bind: api.trigger }, "Open")
+h.div({ bind: api.content }, "…")
 
 export const noteRoute = Route.make(notesRoute, {
   path: ":id",
@@ -32,6 +41,8 @@ export const noteRoute = Route.make(notesRoute, {
 - [docs/design.md](docs/design.md): how it works, the navigation lifecycle, the defaults, next steps.
 - [docs/comparison.md](docs/comparison.md): charts of what comes from Effect UI, TanStack Router, Solid,
   Effect Atom, zag-js and others.
+- [docs/adapters/](docs/adapters/README.md): renderers and bindings, with a comparison matrix.
+- [docs/findings.md](docs/findings.md): running log of what we learned.
 - [docs/research/](docs/research/): the research behind it, with source references.
 
 ## Layout
