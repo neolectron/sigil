@@ -150,6 +150,27 @@ effect-machine's package.json has no `"sideEffects": false`, so Rolldown kept mo
 its test harness. `@sigil/vite` marks it side-effect free, which saves about 1.5 kB per app; the notes build
 passes the full browser walkthrough with it. The flag belongs upstream.
 
+## Route chunks: measured
+
+The notes app splits each page into its own chunk with `Route.lazy`; todos and dashboard have one route each
+and ship one chunk. [bench/chunks.ts](../bench/chunks.ts) builds notes twice, as written and with every page
+imported eagerly, and loads both in headless Chrome (median of 7, JS bodies gzipped by the script):
+
+| Build | Load                       |                  JS files |     JS gzip |       First render |
+| ----- | -------------------------- | ------------------------: | ----------: | -----------------: |
+| split | `/`                        |                         2 | **49.9 kB** |          **63 ms** |
+| eager | `/`                        |                         1 |     68.7 kB |              73 ms |
+| split | `/settings` (direct)       |                         4 |     72.3 kB |              85 ms |
+| eager | `/settings` (direct)       |                         1 |     68.7 kB |              87 ms |
+| split | hover, then click Settings | 2 chunks fetched on hover |             | click→render 58 ms |
+| eager | hover, then click Settings |          nothing to fetch |             | click→render 61 ms |
+
+- The home page downloads 27% less JS and renders about 10 ms sooner.
+- Opening the heaviest page directly costs 3.6 kB more (chunk overhead, three extra requests); render time is the
+  same.
+- Navigating costs nothing extra: hovering the link fetches the page's chunk (and the shared chunk with
+  effect-machine) 50 ms after the pointer arrives, so the click renders as fast as the eager build.
+
 ## Next obvious steps (not done)
 
 1. **Hot module replacement for components.** Today an edited view reloads the page (state is lost). A
