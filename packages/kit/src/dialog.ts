@@ -64,7 +64,7 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
     onOpenChange: input.onOpenChange,
   }),
   initial: (props) => ((props.open ?? props.defaultOpen) ? opened() : closed()),
-  sync: ({ state, props }) => {
+  reconcile: ({ state, props }) => {
     if (props.open === undefined) return undefined
     if (props.open && state._tag === "Closed") return opened()
     if (!props.open && state._tag === "Open") return closed()
@@ -76,14 +76,14 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
     },
     Open: {
       tags: ["overlay"],
-      entry: Effect.fnUntraced(function* ({ props, scope }) {
+      entry: Effect.fnUntraced(function* ({ props, elements }) {
         props.onOpenChange?.(true)
-        focusFirst(yield* whenVisible(() => scope.element("content")))
+        focusFirst(yield* whenVisible(() => elements.get("content")))
       }),
-      exit: ({ props, scope }) =>
+      exit: ({ props, elements }) =>
         Effect.sync(() => {
           props.onOpenChange?.(false)
-          scope.element("trigger")?.focus()
+          elements.get("trigger")?.focus()
         }),
       effects: [
         ({ props, send }) =>
@@ -93,11 +93,11 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
                   send({ _tag: "Dismiss", reason: "escape" })
               })
             : Effect.void,
-        ({ props, send, scope }) =>
+        ({ props, send, elements }) =>
           props.closeOnOutsideClick
             ? listen(document, "pointerdown", (event) => {
-                const content = scope.element("content")
-                const trigger = scope.element("trigger")
+                const content = elements.get("content")
+                const trigger = elements.get("trigger")
                 const target = event.target as Node | null
                 if (
                   content?.contains(target) === true ||
@@ -107,8 +107,8 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
                 send({ _tag: "Dismiss", reason: "outside" })
               })
             : Effect.void,
-        ({ props, scope }) =>
-          props.modal ? trapFocus(() => scope.element("content")) : Effect.void,
+        ({ props, elements }) =>
+          props.modal ? trapFocus(() => elements.get("content")) : Effect.void,
       ],
       after: [{ delay: ({ props }) => props.autoCloseMs, to: closed }],
       on: { Close: closed, Toggle: closed, Dismiss: closed },
@@ -120,7 +120,7 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
 export const connect = (
   dialog: Machine.Handle<DialogState, DialogEvent, DialogProps>,
 ) => {
-  const { scope } = dialog.service
+  const { elements } = dialog.actor
   const isOpen = () => dialog.matches("Open")
   const state = () => (isOpen() ? "open" : "closed")
   return {
@@ -129,11 +129,11 @@ export const connect = (
       dialog.send(open ? { _tag: "Open" } : { _tag: "Close" }),
     trigger: () => ({
       ...parts.trigger,
-      id: scope.id("trigger"),
+      id: elements.id("trigger"),
       type: "button",
       "aria-haspopup": "dialog",
       "aria-expanded": isOpen() ? "true" : "false",
-      "aria-controls": scope.id("content"),
+      "aria-controls": elements.id("content"),
       "data-state": state(),
       onClick: () => dialog.send({ _tag: "Toggle" }),
     }),
@@ -144,17 +144,20 @@ export const connect = (
     }),
     content: () => ({
       ...parts.content,
-      id: scope.id("content"),
+      id: elements.id("content"),
       role: "dialog",
       tabindex: "-1",
-      "aria-modal": dialog.service.props().modal ? "true" : undefined,
-      "aria-labelledby": scope.id("title"),
-      "aria-describedby": scope.id("description"),
+      "aria-modal": dialog.actor.props().modal ? "true" : undefined,
+      "aria-labelledby": elements.id("title"),
+      "aria-describedby": elements.id("description"),
       hidden: !isOpen(),
       "data-state": state(),
     }),
-    title: () => ({ ...parts.title, id: scope.id("title") }),
-    description: () => ({ ...parts.description, id: scope.id("description") }),
+    title: () => ({ ...parts.title, id: elements.id("title") }),
+    description: () => ({
+      ...parts.description,
+      id: elements.id("description"),
+    }),
     closeTrigger: () => ({
       ...parts.closeTrigger,
       type: "button",

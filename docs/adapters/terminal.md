@@ -84,14 +84,14 @@ Ink and OpenTUI details are from [research/renderers-and-bindings.md](../researc
 
 1. **The `Host` port held.** The DOM `Tabs.machine` and `Tabs.connect` run unchanged: `bind: api.content(p)`
    on a box carries `hidden`, the painter honours it, the other DOM keys (`role`, `aria-*`) are inert data.
-   `scope.element(...)?.focus()` returns `null` without `document`, so `Move` still works.
+   `elements.get(...)?.focus()` returns `null` without `document`, so `Move` still works.
 2. **`connect` key handling is DOM-shaped.** `list().onKeyDown` wants a `KeyboardEvent`; the app repeats
    the four-entry key map. Core/kit change: export the kit's `keys` map, or add a host-neutral
    `api.key(name: string)` that `onKeyDown` delegates to.
 3. **A host `commit()` hook** (called when the outermost signal flush ends) would replace the queue fiber
    and give exactly one paint per flush. `treeHost` calls `onChange` once per mutation, so the adapter
    must coalesce; that is fine but each host re-implements it.
-4. **`MachineScope.element` is typed `HTMLElement | null`**: a terminal (or native) focus model needs a
+4. **`Elements.element` is typed `HTMLElement | null`**: a terminal (or native) focus model needs a
    host-neutral focus port before `Dialog`'s focus trap can work here.
 5. Tree props are `Map<string, unknown>`, so the painter casts `border`/`color` back to their types. A
    vocabulary-typed tree (`TreeElement<Props>`) would remove those casts.

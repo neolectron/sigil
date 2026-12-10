@@ -6,6 +6,7 @@ export default defineConfig({
       "packages/*/test/**/*.test.{ts,tsx}",
       "examples/*/src/**/*.test.{ts,tsx}",
       "examples/*/test/**/*.test.{ts,tsx}",
+      "docs/guide/snippets/**/*.test.{ts,tsx}",
     ],
     environment: "happy-dom",
   },

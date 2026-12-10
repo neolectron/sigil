@@ -4,7 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import {
   type Accessor,
   onCleanup,
-  readContext,
+  inject,
   signal,
   untrack,
   watch,
@@ -19,7 +19,7 @@ export { ServicesKey }
 
 /** The owner's services, or none. Kept lazy so apps without Effects do not bundle Effect. */
 export const services = <R>(): Context.Context<R> =>
-  (readContext(ServicesKey) ?? Context.empty()) as Context.Context<R>
+  (inject(ServicesKey) ?? Context.empty()) as Context.Context<R>
 
 /** A service from the owner's Context, for code that is not an Effect (a view, an event handler). */
 export const useService = <I, S>(key: Context.Key<I, S>): S =>

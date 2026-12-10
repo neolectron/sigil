@@ -28,11 +28,11 @@ export const useMachine = <
   const read =
     typeof input === "function" ? (input as Accessor<I>) : () => input
   const context = services<R>()
-  const { service, stop } = untrack(() =>
-    Machine.startSync(machine, read(), context, options),
+  const { actor, stop } = untrack(() =>
+    Machine.startUnsafe(machine, read(), context, options),
   )
-  const state = signal(service.state())
-  service.subscribe((next) => state.set(next))
+  const state = signal(actor.state())
+  actor.subscribe((next) => state.set(next))
   if (typeof input === "function") {
     let first = true
     watch(() => {
@@ -41,14 +41,14 @@ export const useMachine = <
         first = false
         return
       }
-      untrack(() => service.setProps(next))
+      untrack(() => actor.setProps(next))
     })
   }
   onCleanup(stop)
   return {
     state,
-    send: service.send,
-    service,
+    send: actor.send,
+    actor,
     matches: (...tags) => tags.includes(state()._tag as S["_tag"]),
   }
 }

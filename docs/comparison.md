@@ -75,7 +75,7 @@ the cache and reloads the current branch while the old page stays.
 | Effect HttpRouter | FindMyWay matching and ranking, path syntax, middleware as the model for `beforeLoad`                                          | case-sensitive matching                                                                                       | the full router (169 KB gzip, HTTP responses as values, one route per URL) |
 | Solid             | owner tree, push-pull graph, keyed `For`, `Show`, context through owners                                                       | async memos → `resource` fibers                                                                               | the compiler (for now; see below)                                          |
 | Effect Atom       | `AsyncResult` with `waiting` + previous value                                                                                  | —                                                                                                             | Atom as the per-node binding primitive (slower, glitches unless batched)   |
-| zag-js            | machine / connect / anatomy split, `data-scope`/`data-part`, controlled props                                                  | cleanup functions → Effects in a state Scope; one interpreter in core instead of one per adapter              | its own DOM utilities (sigil writes small Effect versions)                 |
+| zag-js            | machine / connect / anatomy split, `data-component`/`data-part`, controlled props                                              | cleanup functions → Effects in a state Scope; one interpreter in core instead of one per adapter              | its own DOM utilities (sigil writes small Effect versions)                 |
 
 ## 6. Solid 2 and Effect Atom, specifically
 
@@ -103,5 +103,5 @@ Details and source references: [solid-and-atom.md](research/solid-and-atom.md).
   FindMyWay). That is roughly Effect UI's size, and far above Solid's ~7 kB.
 - **Loader results are untyped at the boundary** between a route and a page module imported lazily:
   `useMatch(route)` is typed, but a component cannot be type-checked against the route that renders it.
-- **Not built yet:** SSR and hydration, view transitions, navigation blocking, devtools, a Query service
+- **Not built yet:** SSR and hydration, view transitions, navigation blocking, devtools, a shared query cache
   shared between loaders and components, Reactivity-key invalidation, parallel/history states in machines.

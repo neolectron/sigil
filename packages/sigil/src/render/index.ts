@@ -7,7 +7,7 @@ export {
   type Host,
   type HostNode,
   isView,
-  mount,
+  mountUnsafe,
   nodes,
   type Only,
   type Props,
@@ -17,4 +17,4 @@ export {
   type View,
   withHost,
 } from "./view.ts"
-export { mountScoped } from "./scoped.ts"
+export { mount } from "./scoped.ts"

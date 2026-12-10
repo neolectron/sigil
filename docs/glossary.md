@@ -1,0 +1,126 @@
+# Glossary
+
+One word per idea, the same in code and docs. `pnpm check` runs
+[`scripts/check-docs.mjs`](../scripts/check-docs.mjs), which fails on the retired words at the bottom of this
+page and on guide snippets that no longer match the code.
+
+## Naming rules
+
+- **"Context" means only the router's context**: the record `beforeLoad` builds for child routes. Effect's
+  `Context` is called **services**. Values passed down the owner tree are **provided** and **injected**.
+- **"Scope" means only an Effect `Scope`.** A state's lifetime is a Scope; a machine's DOM ids are its
+  **elements**.
+- **"Service" means only an Effect service** (`Context.Service`). A running machine is an **actor**.
+- **`Unsafe` suffix**: the function runs outside Effect and returns a `dispose` you must call
+  (`renderUnsafe`, `mountUnsafe`, `startUnsafe`, `renderTreeUnsafe`). The name without the suffix is a scoped
+  Effect that disposes itself when its Scope closes (`render`, `mount`, `start`). This is Effect's own
+  convention (`Scope.makeUnsafe`).
+- **`use` prefix**: reads from the current owner, or ties something to its lifetime (`useService`, `useMatch`,
+  `useRouter`, `usePending`, `useMachine`). It only works while a view is being built.
+- **"render" vs "mount"**: `mount` takes a host; `render` is mount with a specific host (`render` for the DOM,
+  `renderTreeUnsafe` and `renderToString` for the tree, `renderTerminal` for the terminal).
+
+## Reactivity — `sigil/signal`
+
+| Term              | Meaning                                                                                                                              | Code                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| **signal**        | A writable value. Reading it inside a computed or a watcher subscribes.                                                              | `signal(0)`, `.set`, `.update`, `.peek`                             |
+| **accessor**      | Any function that returns a reactive value: a signal, a computed, `() => a() + 1`.                                                   | `Accessor<A>`                                                       |
+| **computed**      | A lazy, cached derivation of other accessors.                                                                                        | `computed(() => …)`                                                 |
+| **watcher**       | A computation that reruns when what it read changes. Created by `watch`. Used for side effects on the DOM or the outside world.      | `watch(() => …)`                                                    |
+| **batch**         | Several writes, one rerun of each affected watcher.                                                                                  | `batch(() => …)`                                                    |
+| **untrack**       | Read without subscribing. `signal.peek()` does it for one signal.                                                                    | `untrack(fn)`                                                       |
+| **owner**         | A node of the ownership tree. Computations, components and list rows are owners; disposing one disposes everything created under it. | `owner((dispose) => …)`, `Owner`, `getOwner`, `runWithOwner`        |
+| **cleanup**       | A function run when its owner reruns or is disposed.                                                                                 | `onCleanup(fn)`                                                     |
+| **selector**      | `isSelected(key)` that notifies only keys whose answer changed.                                                                      | `selector(source)`                                                  |
+| **injection key** | A typed key for a value passed down the owner tree.                                                                                  | `injectionKey(name, default)`, `provide(key, value)`, `inject(key)` |
+
+## Effect — `sigil/signal`
+
+| Term            | Meaning                                                                                                                           | Code                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| **services**    | The Effect `Context` that fibers started under an owner run with. Given once, at `render`/`mount`.                                | `services()`, `ServicesKey` |
+| **useService**  | One service, from code that is not an Effect (a view, a handler).                                                                 | `useService(Notes)`         |
+| **fork**        | Runs an Effect, interrupted when its owner reruns or is disposed.                                                                 | `fork(effect)`              |
+| **resource**    | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`. | `resource(key, load)`       |
+| **action**      | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                   | `action(fn)`                |
+| **AsyncResult** | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                               | `effect/reactivity`         |
+
+## Views — `sigil/render`, `sigil/dom`
+
+| Term               | Meaning                                                                                                  | Code                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| **view**           | A lazily built piece of UI. It knows nothing about the host; `View<T>` carries its root tag.             | `View<"li">`                                                         |
+| **child**          | Anything a view can contain: views, text, accessors of children, arrays of children.                     | `Child`                                                              |
+| **content model**  | Which children an element accepts: `ul` only `li`, `input` none. Checked by the builder, not by JSX.     | `ChildrenOf<"ul">`, `Only<"li">`                                     |
+| **builder**        | The default syntax: one typed function per HTML element.                                                 | `h.ul(h.li("a"))`                                                    |
+| **element**        | One host element with props and children, without a typed tag.                                           | `element(tag, props, children)`                                      |
+| **component**      | A function run when its view is built, under the inserting owner. Keeps the root tag of what it returns. | `component((props) => …)`                                            |
+| **Show / For**     | A conditional branch; a keyed list whose rows keep their nodes and owner.                                | `Show({ when, children, fallback })`, `For({ each, key, children })` |
+| **bind**           | A prop that spreads reactive part props onto an element.                                                 | `h.button({ bind: api.trigger })`                                    |
+| **ref**            | A prop that receives the host node.                                                                      | `ref: (el) => …`                                                     |
+| **host**           | What builds and updates real nodes: the DOM, an in-memory tree, a terminal. Eleven operations.           | `Host`, `HostNode`, `domHost`, `treeHost`                            |
+| **mount / render** | Attach a view to a host container (see the naming rules above).                                          | `mount`, `mountUnsafe`, `render`, `renderUnsafe`                     |
+| **JSX**            | Optional syntax producing the same views. Cannot type children.                                          | `@sigil/jsx`                                                         |
+
+## Machines — `sigil/machine`, `@sigil/kit`
+
+| Term                           | Meaning                                                                                                                    | Code                                                    |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| **machine**                    | A statechart definition: props, initial state, states, events. Pure data and Effects, no renderer.                         | `Machine.make<State, Event>()({ … })`                   |
+| **state**                      | A tagged union; data lives in the state that has it.                                                                       | `{ _tag: "Open" }`                                      |
+| **event**                      | A tagged union sent to a machine.                                                                                          | `{ _tag: "Toggle" }`                                    |
+| **transition**                 | The pure step `(state, event, props) → next state \| undefined`.                                                           | `Machine.transition`                                    |
+| **state effects**              | Effects that run while a state is active; leaving it interrupts them. Also `entry`, `exit`, `after` (delayed transitions). | `effects: [...]`, `after: [...]`                        |
+| **reconcile**                  | Maps changed controlled props to the state the machine must move to.                                                       | `reconcile: ({ state, props }) => …`                    |
+| **actor**                      | A running machine: `state()`, `send`, `subscribe`, `setProps`, `elements`.                                                 | `Machine.Actor`, `Machine.start`, `Machine.startUnsafe` |
+| **handle**                     | The renderer-neutral face of an actor that `connect` reads; each renderer makes its `state()` reactive its own way.        | `Machine.Handle`, `useMachine`                          |
+| **elements**                   | Stable DOM ids and lookup for one actor's parts.                                                                           | `actor.elements.id("trigger")`, `.get("content")`       |
+| **anatomy / part**             | The named pieces of a component, stamped `data-component` / `data-part`.                                                   | `Machine.anatomy("dialog", ["trigger", …])`             |
+| **connect / API / part props** | `connect(handle)` returns the component's API: values, commands, and one function per part that returns its props.         | `Dialog.connect(handle).trigger()`                      |
+
+## Router — `sigil/router`
+
+| Term                           | Meaning                                                                                                                                               | Code                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **route**                      | One node of the route tree. A route with children is a **layout** and renders an `Outlet`; a route without a path is **pathless**.                    | `Route.make(parent, { … })`                           |
+| **root route**                 | The top of the tree: the app shell.                                                                                                                   | `Route.root({ … })`                                   |
+| **params / search**            | Path params and search params, each field decoded with a Schema; search values with a default are left out of URLs.                                   | `params: { id: Schema.NumberFromString }`             |
+| **route context**              | The record `beforeLoad` returns, merged down the branch.                                                                                              | `context` in `beforeLoad`/`loader`, `match.context()` |
+| **beforeLoad**                 | An Effect run parent to child on every navigation; it can redirect, fail with not found, or extend the route context.                                 | `beforeLoad: (args) => …`                             |
+| **loader**                     | An Effect that loads a route's data; all loaders of a navigation run in parallel.                                                                     | `loader: (args) => …`                                 |
+| **loaderDeps**                 | The search fields a loader depends on; they are part of the match id.                                                                                 | `loaderDeps: ({ search }) => …`                       |
+| **match**                      | One route of the current branch with its params, search, data and status. Kept while its **match id** (route, own params, loaderDeps) stays the same. | `Match`                                               |
+| **match handle**               | Typed accessors on a match, for a route's component and its descendants.                                                                              | `useMatch(route)` → `MatchHandle`                     |
+| **router**                     | Runs navigations: matching, beforeLoad, loaders, cache, pending UI.                                                                                   | `Router.make({ root, history, context, services })`   |
+| **history**                    | Where the URL lives: the browser or memory.                                                                                                           | `History.browser()`, `History.memory(url)`            |
+| **preload**                    | Loading a route before navigating; on hover/focus after 50 ms by default.                                                                             | `router.preload(href)`, `Link`                        |
+| **pending**                    | A navigation still loading; the old page stays until `pendingMs`, then the pending component shows.                                                   | `router.pending`, `usePending()`                      |
+| **redirect / not found**       | Failures a beforeLoad or loader returns to send the user elsewhere or show the nearest not-found component.                                           | `Route.redirect(href)`, `Route.notFound()`            |
+| **Outlet / Link / RouterView** | Where a layout draws its child; a typed preloading link; the root of a routed app.                                                                    |                                                       |
+
+## Adapters
+
+| Term        | Meaning                                                                                                         | Code                                                  |
+| ----------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **adapter** | A package that renders sigil views on another host, or lets another framework drive sigil machines and signals. | `@sigil/terminal`, `@sigil/react`, `@sigil/effect-ui` |
+| **island**  | A sigil view mounted inside another framework's component.                                                      | `Island.make` (effect/ui)                             |
+
+## Retired words
+
+`check-docs.mjs` rejects these outside `docs/research/` (research describes other products in their own words).
+
+| Retired                                                     | Use                                                 |
+| ----------------------------------------------------------- | --------------------------------------------------- |
+| `renderSync`                                                | `renderUnsafe`                                      |
+| `startSync`                                                 | `Machine.startUnsafe`                               |
+| `mountScoped`                                               | `mount` (Effect)                                    |
+| `renderTree`                                                | `renderTreeUnsafe`                                  |
+| `root(` from `sigil/signal`                                 | `owner(`                                            |
+| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `injectionKey`, `InjectionKey`, `provide`, `inject` |
+| `MachineScope`, a machine's `scope`                         | `Machine.Elements`, `elements`                      |
+| `Machine.Service`, a machine's `service`                    | `Machine.Actor`, `actor`                            |
+| `sync:` in a machine                                        | `reconcile:`                                        |
+| `Ctx`, `TransitionCtx`                                      | `StateArgs`, `TransitionArgs`                       |
+| `RouteApi`                                                  | `MatchHandle`                                       |
+| `data-scope`                                                | `data-component`                                    |

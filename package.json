@@ -7,11 +7,12 @@
   "scripts": {
     "dev": "pnpm -F @sigil/example-notes dev",
     "build": "pnpm -r --filter './examples/*' --if-present build",
-    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check .",
+    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check . && node scripts/check-docs.mjs",
     "test": "vitest run",
     "bench": "node packages/sigil/bench/signals.ts",
     "prepare": "effect-tsgo patch --typescript --no-oxlint",
-    "bench:dom": "node bench/run.ts"
+    "bench:dom": "node bench/run.ts",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@effect/tsgo": "0.70.0",

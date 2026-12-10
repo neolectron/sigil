@@ -2,7 +2,7 @@ import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
-import { type Child, renderSync } from "sigil/dom"
+import { type Child, renderUnsafe } from "sigil/dom"
 import { useMachine } from "sigil/machine"
 import { signal } from "sigil/signal"
 
@@ -15,7 +15,7 @@ afterEach(() => {
 const mount = (child: () => Child) => {
   const container = document.createElement("div")
   document.body.append(container)
-  disposers.push(renderSync(child, container))
+  disposers.push(renderUnsafe(child, container))
   return container
 }
 

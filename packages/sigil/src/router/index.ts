@@ -5,7 +5,7 @@ export {
   Link,
   type LinkProps,
   Outlet,
-  type RouteApi,
+  type MatchHandle,
   RouterKey,
   RouterProvider,
   RouterView,

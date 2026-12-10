@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { For, renderSync, Show } from "sigil/dom"
+import { For, renderUnsafe, Show } from "sigil/dom"
 import { signal } from "sigil/signal"
 
 describe("dom", () => {
   it("updates a text binding in place without rebuilding the element", () => {
     const count = signal(0)
     const container = document.createElement("div")
-    renderSync(
+    renderUnsafe(
       <p class={() => (count() > 0 ? "on" : "off")}>Count: {count}</p>,
       container,
     )
@@ -26,7 +26,7 @@ describe("dom", () => {
     ])
     let built = 0
     const container = document.createElement("ul")
-    renderSync(
+    renderUnsafe(
       <For each={items} key={(item) => item.id}>
         {(item) => {
           built++
@@ -52,7 +52,7 @@ describe("dom", () => {
     const outer = signal("a")
     const inner = signal(1)
     const container = document.createElement("div")
-    renderSync(
+    renderUnsafe(
       <div>
         {() =>
           outer() === "a" ? (
@@ -73,7 +73,7 @@ describe("dom", () => {
   it("swaps branches with Show and disposes the hidden one", () => {
     const open = signal(false)
     const container = document.createElement("div")
-    renderSync(
+    renderUnsafe(
       <Show when={open} fallback={<span>closed</span>}>
         <b>open</b>
       </Show>,

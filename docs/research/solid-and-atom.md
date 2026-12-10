@@ -435,7 +435,7 @@ babel({ plugins: [["babel-plugin-jsx-dom-expressions", { moduleName: "sigil/dom"
 
 **7. Root-owned event delegation in the runtime renderer.** · effort **S**
 - *Source:* `07-dom.md:53-64`, compiler `_$$click` properties.
-- `renderSync` installs one listener per event type on its container; `setProp` stores
+- `renderUnsafe` installs one listener per event type on its container; `setProp` stores
   `el.$$click = handler` (`render.ts:143-153`). Non-bubbling events (`focus`, `mouseenter`) stay direct.
 ```ts
 const delegated = new Set(["click","input","keydown","pointerdown","submit"])

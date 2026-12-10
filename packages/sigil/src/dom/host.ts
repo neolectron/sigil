@@ -1,6 +1,11 @@
 import type { Effect, Scope } from "effect"
-import { mountScoped } from "../render/scoped.ts"
-import { type Child, type Host, type HostNode, mount } from "../render/view.ts"
+import { mount } from "../render/scoped.ts"
+import {
+  type Child,
+  type Host,
+  type HostNode,
+  mountUnsafe,
+} from "../render/view.ts"
 
 const svgTags = new Set([
   "svg",
@@ -124,15 +129,15 @@ export const domHost: Host = {
 }
 
 /** Renders into a DOM container under a fresh owner; returns its dispose. */
-export const renderSync = (
+export const renderUnsafe = (
   child: Child,
   container: Node,
-  services?: Parameters<typeof mount>[3],
-): (() => void) => mount(domHost, child, n(container), services)
+  services?: Parameters<typeof mountUnsafe>[3],
+): (() => void) => mountUnsafe(domHost, child, n(container), services)
 
 /** Renders into a DOM container for the lifetime of the Scope. */
 export const render = <R = never>(
   child: Child,
   container: Node,
 ): Effect.Effect<void, never, Scope.Scope | R> =>
-  mountScoped<R>(domHost, child, n(container))
+  mount<R>(domHost, child, n(container))

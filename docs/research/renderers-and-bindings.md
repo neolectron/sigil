@@ -243,7 +243,7 @@ export const useSignal = <A>(read: Accessor<A>): A => {
 }
 // machines: no signal needed; sigil/machine is already a store
 export const useMachineReact = (m, input) => {
-  const handle = React.useMemo(() => Machine.startSync(m, input, services), [m])   // + stop in an effect
+  const handle = React.useMemo(() => Machine.startUnsafe(m, input, services), [m])   // + stop in an effect
   const state = React.useSyncExternalStore(handle.service.subscribe, handle.service.state, handle.service.state)
   return { state, send: handle.service.send }
 }
@@ -259,7 +259,7 @@ from `state` (React re-renders anyway), not as accessors.
 const SigilIsland = Mount.make("SigilIsland", { args: { id: Schema.Number } }, (el: HTMLElement, args, changes) =>
   Effect.gen(function* () {
     const id = signal(args.id)
-    const dispose = renderSync(NotePanel({ id }), el, yield* Effect.context())
+    const dispose = renderUnsafe(NotePanel({ id }), el, yield* Effect.context())
     yield* Effect.addFinalizer(() => Effect.sync(dispose))
     yield* Stream.runForEach(changes, (a) => Effect.sync(() => id.set(a.id)))
     return Component.noop
@@ -336,7 +336,7 @@ renderer, `NativeHost.make` a Fabric `UIManager`.
 11. **Ship `@sigil/react` on `useSyncExternalStore`** (effect-atom pattern: one cached store per signal so
     `subscribe` is stable; `computed` as the selector; skip the first watcher run). Machines bind
     directly via `service.subscribe`/`service.state`, as XState's `useSelector` does.
-12. **Ship a `Mount`-based island for Effect UI** (`renderSync` into the mount node, args `Stream` →
+12. **Ship a `Mount`-based island for Effect UI** (`renderUnsafe` into the mount node, args `Stream` →
     signals, dispose in a finalizer). Effect UI has no React or foreign-store interop to copy; `Mount`,
     `Subscription` and `UiAtom.share` are its three extension points.
 13. **Normalise `connect` bags per host** (zag's `normalizeProps`): machines emit a neutral part

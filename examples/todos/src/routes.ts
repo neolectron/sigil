@@ -6,7 +6,7 @@ import { TodoPage } from "./TodoPage.ts"
 export const Filter = Schema.Literals(["all", "active", "done"])
 export type Filter = typeof Filter.Type
 
-export const rootRoute = Route.root({ component: () => Outlet(undefined) })
+export const rootRoute = Route.root({ component: () => Outlet() })
 
 /** The filter lives in the URL: `/?filter=done`. `all` is the default, so it is left out. */
 export const todosRoute = Route.make(rootRoute, {
@@ -16,6 +16,6 @@ export const todosRoute = Route.make(rootRoute, {
       Schema.withDecodingDefaultKey(Effect.succeed("all" as const)),
     ),
   },
-  component: (): Child => TodoPage(undefined),
+  component: (): Child => TodoPage(),
   meta: () => ({ title: "sigil todos" }),
 })

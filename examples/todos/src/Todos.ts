@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Schema } from "effect"
 import { KeyValueStore } from "effect/persistence"
-import { type Accessor, root, signal, watch } from "sigil/signal"
+import { type Accessor, owner, signal, watch } from "sigil/signal"
 
 export class Todo extends Schema.Class<Todo>("Todo")({
   id: Schema.Number,
@@ -41,7 +41,7 @@ export class Todos extends Context.Service<
       let nextId = Math.max(0, ...initial.map((todo) => todo.id)) + 1
 
       const run = Effect.runForkWith(yield* Effect.context<never>())
-      const dispose = root((dispose) => {
+      const dispose = owner((dispose) => {
         watch(() => {
           const todos = items()
           run(store.set("todos", todos).pipe(Effect.ignore))

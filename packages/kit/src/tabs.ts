@@ -57,7 +57,7 @@ export const machine = Machine.make<TabsState, TabsEvent>()({
     _tag: "Ready",
     value: props.value ?? props.defaultValue,
   }),
-  sync: ({ state, props }) =>
+  reconcile: ({ state, props }) =>
     props.value !== undefined && props.value !== state.value
       ? { _tag: "Ready", value: props.value }
       : undefined,
@@ -66,7 +66,7 @@ export const machine = Machine.make<TabsState, TabsEvent>()({
       on: {
         Select: ({ props, event, state }) =>
           event.value === state.value ? undefined : select(props, event.value),
-        Move: ({ props, event, state, scope }) => {
+        Move: ({ props, event, state, elements }) => {
           const index = props.values.indexOf(state.value)
           const last = props.values.length - 1
           const target =
@@ -86,7 +86,7 @@ export const machine = Machine.make<TabsState, TabsEvent>()({
                       : 0
                     : index - 1
           const value = props.values[target]!
-          scope.element(`trigger-${value}`)?.focus()
+          elements.get(`trigger-${value}`)?.focus()
           return value === state.value ? undefined : select(props, value)
         },
       },
@@ -104,7 +104,7 @@ const keys: Record<string, TabsEvent> = {
 export const connect = (
   tabs: Machine.Handle<TabsState, TabsEvent, TabsProps>,
 ) => {
-  const { scope } = tabs.service
+  const { elements } = tabs.actor
   const value = () => tabs.state().value
   return {
     value,
@@ -125,20 +125,20 @@ export const connect = (
     }),
     trigger: (item: string) => () => ({
       ...parts.trigger,
-      id: scope.id(`trigger-${item}`),
+      id: elements.id(`trigger-${item}`),
       role: "tab",
       type: "button",
       "aria-selected": value() === item ? "true" : "false",
-      "aria-controls": scope.id(`content-${item}`),
+      "aria-controls": elements.id(`content-${item}`),
       tabindex: value() === item ? "0" : "-1",
       "data-state": value() === item ? "active" : "inactive",
       onClick: () => tabs.send({ _tag: "Select", value: item }),
     }),
     content: (item: string) => () => ({
       ...parts.content,
-      id: scope.id(`content-${item}`),
+      id: elements.id(`content-${item}`),
       role: "tabpanel",
-      "aria-labelledby": scope.id(`trigger-${item}`),
+      "aria-labelledby": elements.id(`trigger-${item}`),
       hidden: value() !== item,
     }),
   }

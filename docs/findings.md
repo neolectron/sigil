@@ -3,6 +3,21 @@
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 
+## 2026-12-10 — glossary and guide
+
+- **Three words meant several things.** "context" was the owner tree's values, Effect's services and the
+  router's beforeLoad record; "scope" was an Effect Scope and a machine's element ids; "service" was an Effect
+  service and a running machine. Now: provide/inject, services, route context; Scope, elements; service,
+  actor. See [glossary.md](glossary.md).
+- **One suffix for one rule.** The synchronous render, start and mount functions (they used a `Sync`
+  suffix or none) are now `renderUnsafe`/`startUnsafe`/`mountUnsafe`: outside Effect, returns dispose,
+  matching Effect's `makeUnsafe`. The plain names are scoped Effects.
+- **Writing the guide found two API flaws**: `Machine.transition` inferred the event type from its argument
+  instead of the machine (now `NoInfer`), and components without props had to be called `Outlet(undefined)`
+  (now `Outlet()`). Dead code (`Machine.settled`) went too.
+- **The docs are checked**: guide blocks must be copied from snippet tests, and retired words fail
+  `pnpm check`. Proven by changing one snippet line and watching the check fail.
+
 ## 2026-12-10 — performance pass
 
 See [performance.md](performance.md). In short: swap 39.7 → 4.4 ms (LIS moves), select 0.8 → 0.1 ms
@@ -33,7 +48,7 @@ attribution read a stale sourcemap; always clear `dist` before attributing.
 - **JSX is now an adapter, not the API.** `@sigil/jsx` is a 50-line `jsxImportSource` that produces the same
   Views. The notes example still uses it; the todos and dashboard examples use only `h`.
 - **Components must be lazy.** With JSX the runtime called components when building. With plain function calls,
-  `App()` would run before any owner exists, so `useMachine` or `readContext` would fail. `component(fn)` defers
+  `App()` would run before any owner exists, so `useMachine` or `inject` would fail. `component(fn)` defers
   `fn` to build time, under the inserting owner. The router's `Link` and `Outlet` became `component`s too.
 - **`Show` needed separate types for its two branches**, otherwise TypeScript inferred the branch type from
   `fallback` and rejected a different `children` tag.

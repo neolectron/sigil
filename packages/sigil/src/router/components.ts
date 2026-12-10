@@ -1,9 +1,9 @@
 import {
   type Accessor,
   computed,
-  contextKey,
-  provideContext,
-  readContext,
+  injectionKey,
+  provide,
+  inject,
   untrack,
   watch,
 } from "../signal/core.ts"
@@ -28,10 +28,10 @@ import {
 } from "./route.ts"
 import type { Match, Router } from "./router.ts"
 
-export const RouterKey = contextKey<Router>("sigil/Router")
-const DepthKey = contextKey<number>("sigil/OutletDepth", 0)
+export const RouterKey = injectionKey<Router>("sigil/Router")
+const DepthKey = injectionKey<number>("sigil/OutletDepth", 0)
 
-export const useRouter = (): Router => readContext(RouterKey)
+export const useRouter = (): Router => inject(RouterKey)
 
 const nearest = <
   K extends "pendingComponent" | "errorComponent" | "notFoundComponent",
@@ -52,7 +52,7 @@ const renderMatch =
   () => {
     const status = match.status()
     return view(() => {
-      provideContext(DepthKey, depth + 1)
+      provide(DepthKey, depth + 1)
       return untrack(() => {
         if (status === "pending")
           return nodes(nearest(match.route, "pendingComponent")?.())
@@ -73,9 +73,7 @@ const renderMatch =
         }
         return nodes(() => {
           const Component = match.component()
-          return Component === undefined
-            ? Outlet(undefined)
-            : untrack(Component)
+          return Component === undefined ? Outlet() : untrack(Component)
         })
       })
     })
@@ -106,7 +104,7 @@ const MatchAt = (router: Router, depth: number): Child => {
 
 /** Renders the child match of the route that renders it. */
 export const Outlet = component((): Child =>
-  MatchAt(readContext(RouterKey), readContext(DepthKey)),
+  MatchAt(inject(RouterKey), inject(DepthKey)),
 )
 
 /** Makes `router` available to Links and `useMatch` outside the RouterView, such as in portals. */
@@ -115,15 +113,15 @@ export const RouterProvider = (props: {
   readonly children: Child
 }): Child =>
   view(() => {
-    provideContext(RouterKey, props.router)
+    provide(RouterKey, props.router)
     return nodes(props.children)
   })
 
 /** The root of a routed app: provides the router and keeps the document title in sync. */
 export const RouterView = (props: { readonly router: Router }): Child =>
   view(() => {
-    provideContext(RouterKey, props.router)
-    provideContext(DepthKey, 0)
+    provide(RouterKey, props.router)
+    provide(DepthKey, 0)
     watch(() => {
       const titles = props.router
         .meta()
@@ -135,7 +133,7 @@ export const RouterView = (props: { readonly router: Router }): Child =>
     return nodes(MatchAt(props.router, 0))
   })
 
-export interface RouteApi<T extends AnyTypedRoute> {
+export interface MatchHandle<T extends AnyTypedRoute> {
   readonly data: Accessor<DataOf<T>>
   readonly params: ParamsOf<T>
   readonly search: Accessor<SearchOf<T>>
@@ -152,8 +150,8 @@ export interface RouteApi<T extends AnyTypedRoute> {
  * A match keeps its identity while its id is the same, so these accessors stay
  * valid while the component is mounted.
  */
-export const useMatch = <T extends AnyTypedRoute>(route: T): RouteApi<T> => {
-  const router = readContext(RouterKey)
+export const useMatch = <T extends AnyTypedRoute>(route: T): MatchHandle<T> => {
+  const router = inject(RouterKey)
   const match = untrack(() => router.matches().find((m) => m.route === route))
   if (match === undefined)
     throw new Error(`useMatch: ${route.fullPath} is not in the current branch`)
@@ -206,7 +204,7 @@ const isActive = (
  */
 export const Link: <T extends AnyTypedRoute>(props: LinkProps<T>) => Child =
   component(<T extends AnyTypedRoute>(props: LinkProps<T>): Child => {
-    const router = readContext(RouterKey)
+    const router = inject(RouterKey)
     const { to, params, search, hash, preload, children, ...rest } =
       props as LinkProps<T> & {
         readonly params?: Record<string, unknown>
@@ -244,5 +242,4 @@ export const Link: <T extends AnyTypedRoute>(props: LinkProps<T>) => Child =
   })
 
 /** A thin bar while a navigation loads, for the layout. */
-export const usePending = (): Accessor<boolean> =>
-  readContext(RouterKey).pending
+export const usePending = (): Accessor<boolean> => inject(RouterKey).pending

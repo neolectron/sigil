@@ -77,7 +77,7 @@ terminal without changes.
 
 `Tabs.machine` and `Tabs.connect` from `@sigil/kit` are used unchanged by the DOM examples, the React example,
 the effect/ui example and the terminal example. `connect` takes a `Machine.Handle`
-([machine.ts](../../packages/sigil/src/machine/machine.ts)): `state()`, `send`, `matches`, `service`. Each
+([machine.ts](../../packages/sigil/src/machine/machine.ts)): `state()`, `send`, `matches`, `actor`. Each
 adapter only decides how `state()` becomes reactive:
 
 | Renderer  | `state()` is                                   |
@@ -103,13 +103,13 @@ adapter only decides how `state()` becomes reactive:
 - **Event types must be renderer-neutral.** `Tabs` `onKeyDown` now takes `{ key, preventDefault }`, which a DOM
   event, a React synthetic event and a terminal key all satisfy.
 - **StrictMode double mounts** start a machine twice in dev; the React binding stops on cleanup and restarts,
-  and takes DOM ids from `useId()` so they survive the restart. Splitting `startSync` into create and run would
+  and takes DOM ids from `useId()` so they survive the restart. Splitting `startUnsafe` into create and run would
   let effects start only after mount.
 
 ## Suggested core changes (collected from the adapters, not made yet)
 
 1. `Host.commit?()` called once per signal flush (terminal batching, effect/ui-like hosts).
-2. `Machine.create` (pure) + `Machine.run` instead of one `startSync`.
+2. `Machine.create` (pure) + `Machine.run` instead of one `startUnsafe`.
 3. Kit `connect` returns event descriptors next to callbacks; kit exports Schemas for states and events.
-4. `MachineScope.element` abstracted, so focus/dismiss effects can target non-DOM hosts.
+4. `Elements.element` abstracted, so focus/dismiss effects can target non-DOM hosts.
 5. Export the machine's element-id format.

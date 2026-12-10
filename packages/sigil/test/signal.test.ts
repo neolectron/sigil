@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { batch, computed, onCleanup, root, signal, watch } from "sigil/signal"
+import { batch, computed, onCleanup, owner, signal, watch } from "sigil/signal"
 
 describe("signals", () => {
   it("computes lazily and caches until a source changes", () => {
@@ -24,7 +24,7 @@ describe("signals", () => {
     const b = computed(() => a() + 1)
     const c = computed(() => a() * 10)
     const seen: Array<string> = []
-    root(() => watch(() => seen.push(`${b()}-${c()}`)))
+    owner(() => watch(() => seen.push(`${b()}-${c()}`)))
     a.set(2)
     expect(seen).toEqual(["2-10", "3-20"])
   })
@@ -33,7 +33,7 @@ describe("signals", () => {
     const a = signal(1)
     const parity = computed(() => a() % 2)
     let runs = 0
-    root(() =>
+    owner(() =>
       watch(() => {
         parity()
         runs++
@@ -49,7 +49,7 @@ describe("signals", () => {
     const a = signal(1)
     const b = signal(1)
     let runs = 0
-    root(() =>
+    owner(() =>
       watch(() => {
         a()
         b()
@@ -66,7 +66,7 @@ describe("signals", () => {
   it("cleans up children and cleanups on rerun and dispose", () => {
     const a = signal(1)
     const log: Array<string> = []
-    const dispose = root((dispose) => {
+    const dispose = owner((dispose) => {
       watch(() => {
         const value = a()
         onCleanup(() => log.push(`cleanup ${value}`))

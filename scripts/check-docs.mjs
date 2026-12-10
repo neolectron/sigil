@@ -1,0 +1,96 @@
+// Keeps the docs honest:
+// 1. every ```ts <file> block in docs/guide is copied from that file (whitespace and trailing commas ignored);
+// 2. retired words (docs/glossary.md, "Retired words") appear nowhere but the glossary and docs/research.
+import fs from "node:fs"
+import path from "node:path"
+
+const root = path.resolve(import.meta.dirname, "..")
+const failures = []
+
+const walk = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory())
+      return ["node_modules", "dist", "research"].includes(entry.name)
+        ? []
+        : walk(full)
+    return /\.(ts|tsx|md|css|html)$/.test(entry.name) ? [full] : []
+  })
+
+const normalize = (text) =>
+  text.replace(/,(\s*[)\]}])/g, "$1").replace(/\s+/g, "")
+
+for (const file of walk(path.join(root, "docs/guide")).filter((f) =>
+  f.endsWith(".md"),
+)) {
+  const markdown = fs.readFileSync(file, "utf8")
+  for (const match of markdown.matchAll(/```ts (\S+)\n([\s\S]*?)```/g)) {
+    const source = path.resolve(path.dirname(file), match[1])
+    if (!fs.existsSync(source)) {
+      failures.push(
+        `${path.relative(root, file)}: snippet source ${match[1]} does not exist`,
+      )
+    } else if (
+      !normalize(fs.readFileSync(source, "utf8")).includes(normalize(match[2]))
+    ) {
+      const first = match[2].trim().split("\n")[0]
+      failures.push(
+        `${path.relative(root, file)}: block "${first}" is not in ${match[1]}; copy it from the file again`,
+      )
+    }
+  }
+}
+
+const retired = [
+  [/\brenderSync\b/, "renderUnsafe"],
+  [/\bstartSync\b/, "Machine.startUnsafe"],
+  [/\bmountScoped\b/, "mount"],
+  [/\brenderTree\b(?!Unsafe)/, "renderTreeUnsafe"],
+  [
+    /import \{[^}]*\broot\b[^}]*\} from "(?:sigil\/signal|\.\.?\/(?:signal\/)?core\.ts)"/,
+    "owner from sigil/signal",
+  ],
+  [
+    /\b(?:contextKey|ContextKey|provideContext|readContext)\b/,
+    "injectionKey / InjectionKey / provide / inject",
+  ],
+  [
+    /\bMachineScope\b|\bscope\.(?:id|element)\(/,
+    "Machine.Elements / elements.id / elements.get",
+  ],
+  [
+    /\bMachine\.Service\b|\b(?:handle|dialog|tabs|machine)\.service\b/,
+    "Machine.Actor / .actor",
+  ],
+  [/\bTransitionCtx\b|\bCtx</, "StateArgs / TransitionArgs"],
+  [/\bRouteApi\b/, "MatchHandle"],
+  [/data-scope/, "data-component"],
+]
+const sources = [
+  "packages",
+  "examples",
+  "bench",
+  "docs",
+  "README.md",
+  "AGENTS.md",
+]
+  .map((p) => path.join(root, p))
+  .flatMap((p) => (fs.statSync(p).isDirectory() ? walk(p) : [p]))
+  .filter((f) => !f.endsWith(path.join("docs", "glossary.md")))
+for (const file of sources) {
+  const lines = fs.readFileSync(file, "utf8").split("\n")
+  lines.forEach((line, i) => {
+    for (const [pattern, replacement] of retired) {
+      if (pattern.test(line))
+        failures.push(
+          `${path.relative(root, file)}:${i + 1}: retired word, use ${replacement} (docs/glossary.md)`,
+        )
+    }
+  })
+}
+
+if (failures.length > 0) {
+  for (const failure of failures) console.error(failure)
+  process.exit(1)
+}
+console.log("docs: snippets match their sources, no retired words")

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { component, For, h, renderSync, type View } from "sigil/dom"
+import { component, For, h, renderUnsafe, type View } from "sigil/dom"
 import { signal } from "sigil/signal"
-import { findAll, renderToString, renderTree, textOf } from "sigil/tree"
+import { findAll, renderToString, renderTreeUnsafe, textOf } from "sigil/tree"
 
 const Item = component((props: { readonly label: string }) =>
   h.li({ class: "item" }, props.label),
@@ -11,7 +11,7 @@ describe("h builder", () => {
   it("builds elements with props, events and reactive text", () => {
     const count = signal(0)
     const container = document.createElement("div")
-    renderSync(
+    renderUnsafe(
       h.button(
         { onClick: () => count.update((n) => n + 1), "aria-label": "inc" },
         "clicked ",
@@ -42,7 +42,7 @@ describe("h builder", () => {
     // @ts-expect-error an unknown prop is rejected
     h.button({ hrefx: "/" })
     const container = document.createElement("div")
-    renderSync(list, container)
+    renderUnsafe(list, container)
     expect(container.textContent).toBe("firstabmany")
   })
 })
@@ -64,7 +64,7 @@ describe("tree host", () => {
   it("stays reactive without a DOM", () => {
     const items = signal([1, 2, 3])
     let changes = 0
-    const { root, dispose } = renderTree(
+    const { root, dispose } = renderTreeUnsafe(
       For({ each: items, children: (n) => h.p(`#${n}`) }),
       { onChange: () => changes++ },
     )

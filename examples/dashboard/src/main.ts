@@ -5,7 +5,7 @@ import { Market } from "./Market.ts"
 import "./styles.css"
 
 Layer.launch(
-  Layer.effectDiscard(
-    render(App(undefined), document.getElementById("app")!),
-  ).pipe(Layer.provide(Market.layer)),
+  Layer.effectDiscard(render(App(), document.getElementById("app")!)).pipe(
+    Layer.provide(Market.layer),
+  ),
 ).pipe(Effect.runFork)

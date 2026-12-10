@@ -1,6 +1,6 @@
 import { Console, Effect } from "effect"
 import { Atom, AtomRegistry } from "effect/reactivity"
-import { batch, computed, root, signal, watch } from "../src/signal/core.ts"
+import { batch, computed, owner, signal, watch } from "../src/signal/core.ts"
 
 const print = (line: string) => Effect.runSync(Console.log(line))
 
@@ -20,7 +20,7 @@ const time = (label: string, run: () => void) => {
 }
 
 const sigilGraph = (batched: boolean) => () =>
-  root((dispose) => {
+  owner((dispose) => {
     const sources = Array.from({ length: N }, (_, i) => signal(i))
     const derived = sources.map((s) => computed(() => s() * 2))
     let sink = 0
@@ -57,7 +57,7 @@ print(
 {
   let runs = 0
   let glitches = 0
-  root((dispose) => {
+  owner((dispose) => {
     const a = signal(0)
     const b = computed(() => a() + 1)
     const c = computed(() => a() * 2)

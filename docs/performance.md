@@ -42,7 +42,7 @@ sigil is now within ~15% of hand-written DOM code on every operation, and ahead 
 | **A list built from nothing is inserted in one fragment**; an emptied list is cleared with one `Range.deleteContents` (`Host.clearBetween`, optional) | `For`, [dom/host.ts](../packages/sigil/src/dom/host.ts)         | create/replace/clear 5–15% faster                  |
 | **One shared event listener function**; the handler lives in an `$$type` property                                                                     | dom/host.ts                                                     | heap 6.1 → 5.4 MB (no Map, no closure per element) |
 | **One shared brand object per View**                                                                                                                  | render/view.ts                                                  | fewer allocations per element                      |
-| **`ServicesKey` in its own module, `mountScoped` split out, `sideEffects: false`** on every package                                                   | signal/services.ts, render/scoped.ts                            | a signals-only app no longer bundles Effect        |
+| **`ServicesKey` in its own module, `mount` split out, `sideEffects: false`** on every package                                                         | signal/services.ts, render/scoped.ts                            | a signals-only app no longer bundles Effect        |
 
 Tried and reverted: putting `set`/`update`/`peek` on a shared prototype (`Object.setPrototypeOf` on the signal
 function). It saved 0.1 MB and made the signal graph benchmark 35% slower (V8 deoptimises functions whose

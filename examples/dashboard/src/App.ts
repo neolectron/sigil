@@ -157,8 +157,5 @@ const Search = component(() => {
 })
 
 export const App = component(() =>
-  h.main(
-    h.h1("sigil dashboard"),
-    h.div({ class: "grid" }, Feed(undefined), Search(undefined)),
-  ),
+  h.main(h.h1("sigil dashboard"), h.div({ class: "grid" }, Feed(), Search())),
 )

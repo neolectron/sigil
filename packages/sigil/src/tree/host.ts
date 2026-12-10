@@ -1,4 +1,9 @@
-import { type Child, type Host, type HostNode, mount } from "../render/view.ts"
+import {
+  type Child,
+  type Host,
+  type HostNode,
+  mountUnsafe,
+} from "../render/view.ts"
 
 /**
  * An in-memory host: plain objects instead of DOM nodes. It renders views to
@@ -119,15 +124,15 @@ const insertOne = (
 }
 
 /** Renders into a tree root; returns the root and dispose. */
-export const renderTree = (
+export const renderTreeUnsafe = (
   child: Child,
   options: {
     readonly onChange?: () => void
-    readonly services?: Parameters<typeof mount>[3]
+    readonly services?: Parameters<typeof mountUnsafe>[3]
   } = {},
 ): { readonly root: TreeFragment; readonly dispose: () => void } => {
   const root = makeRoot()
-  const dispose = mount(
+  const dispose = mountUnsafe(
     treeHost(options.onChange),
     child,
     n(root),
@@ -182,9 +187,9 @@ export const toHtml = (node: TreeNode): string => {
 /** Renders a view once to an HTML string and disposes it: the simplest SSR. */
 export const renderToString = (
   child: Child,
-  services?: Parameters<typeof mount>[3],
+  services?: Parameters<typeof mountUnsafe>[3],
 ): string => {
-  const { root, dispose } = renderTree(
+  const { root, dispose } = renderTreeUnsafe(
     child,
     services === undefined ? {} : { services },
   )

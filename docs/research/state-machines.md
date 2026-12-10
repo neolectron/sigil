@@ -379,7 +379,7 @@ export const dialog = Machine.make({
 
 // 3. Connect: Service -> anatomy prop bags (renderer-neutral, normalized by the adapter)
 export const parts = Machine.anatomy("dialog", ["trigger", "backdrop", "content", "title", "closeTrigger"])
-export const connect = (s: Machine.Service<typeof dialog>, n: Machine.Normalize) => {
+export const connect = (s: Machine.Actor<typeof dialog>, n: Machine.Normalize) => {
   const open = s.state.matches("Open") // reads a Signal: fine-grained reactive
   return {
     open,

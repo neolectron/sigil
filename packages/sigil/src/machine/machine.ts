@@ -1,4 +1,4 @@
-import { Cause, Context, Duration, Effect, Exit, Fiber, Scope } from "effect"
+import { Context, Duration, Effect, Exit, Fiber, Scope } from "effect"
 
 /**
  * A renderer-agnostic statechart in the zag-js style: the machine owns the
@@ -20,20 +20,25 @@ type ByTag<U extends Tagged, K extends U["_tag"]> = Extract<
   { readonly _tag: K }
 >
 
-export interface Ctx<S extends Tagged, E extends Tagged, P, St extends S = S> {
+export interface StateArgs<
+  S extends Tagged,
+  E extends Tagged,
+  P,
+  St extends S = S,
+> {
   readonly state: St
   readonly props: P
   readonly send: (event: E) => void
-  readonly scope: MachineScope
+  readonly elements: Elements
 }
 
-export interface TransitionCtx<
+export interface TransitionArgs<
   S extends Tagged,
   E extends Tagged,
   P,
   St extends S,
   Ev extends E,
-> extends Ctx<S, E, P, St> {
+> extends StateArgs<S, E, P, St> {
   readonly event: Ev
 }
 
@@ -44,7 +49,7 @@ export type Transition<
   P,
   St extends S,
   Ev extends E,
-> = (ctx: TransitionCtx<S, E, P, St, Ev>) => S | undefined
+> = (args: TransitionArgs<S, E, P, St, Ev>) => S | undefined
 
 export type Handlers<S extends Tagged, E extends Tagged, P, St extends S> = {
   readonly [K in E["_tag"]]?: Transition<S, E, P, St, ByTag<E, K>>
@@ -59,17 +64,23 @@ export interface StateNode<
 > {
   readonly on?: Handlers<S, E, P, St>
   /** Runs once on entry, inside the state's Scope. */
-  readonly entry?: (ctx: Ctx<S, E, P, St>) => Effect.Effect<void, never, R>
+  readonly entry?: (
+    args: StateArgs<S, E, P, St>,
+  ) => Effect.Effect<void, never, R>
   /** Runs once on exit, after the state's effects were interrupted (a focus trap is released before focus returns). */
-  readonly exit?: (ctx: Ctx<S, E, P, St>) => Effect.Effect<void, never, R>
+  readonly exit?: (
+    args: StateArgs<S, E, P, St>,
+  ) => Effect.Effect<void, never, R>
   /** Long-running work owned by the state: forked on entry, interrupted on exit. */
   readonly effects?: ReadonlyArray<
-    (ctx: Ctx<S, E, P, St>) => Effect.Effect<void, never, R | Scope.Scope>
+    (
+      args: StateArgs<S, E, P, St>,
+    ) => Effect.Effect<void, never, R | Scope.Scope>
   >
   /** Delayed transitions, cancelled if the state is left first. */
   readonly after?: ReadonlyArray<{
-    readonly delay: (ctx: Ctx<S, E, P, St>) => Duration.Input | undefined
-    readonly to: (ctx: Ctx<S, E, P, St>) => S | undefined
+    readonly delay: (args: StateArgs<S, E, P, St>) => Duration.Input | undefined
+    readonly to: (args: StateArgs<S, E, P, St>) => S | undefined
   }>
   readonly tags?: ReadonlyArray<string>
 }
@@ -88,7 +99,7 @@ export interface MachineConfig<S extends Tagged, E extends Tagged, P, I, R> {
    * Reconciles controlled props: called when props change, returns the state
    * the machine must move to (or `undefined` to stay).
    */
-  readonly sync?: (ctx: {
+  readonly reconcile?: (args: {
     readonly state: S
     readonly props: P
     readonly previous: P
@@ -122,23 +133,23 @@ export type PropsOf<M> =
 export type InputOf<M> =
   M extends Machine<any, any, any, infer I, any> ? I : never
 
-/** Ids and element lookup for one machine instance, like zag's `scope`. */
-export interface MachineScope {
+/** Ids and element lookup for one machine instance, like zag's `elements`. */
+export interface Elements {
   readonly id: (part: string) => string
-  readonly element: (part: string) => HTMLElement | null
+  readonly get: (part: string) => HTMLElement | null
 }
 
 let instances = 0
 
-const makeScope = (
+const makeElements = (
   machineId: string,
   explicit: string | undefined,
-): MachineScope => {
+): Elements => {
   const base = explicit ?? `${machineId}-${++instances}`
   const id = (part: string) => `${base}:${part}`
   return {
     id,
-    element: (part) =>
+    get: (part) =>
       typeof document === "undefined"
         ? null
         : document.getElementById(id(part)),
@@ -151,11 +162,11 @@ const makeScope = (
  */
 export const transition = <S extends Tagged, E extends Tagged, P, I, R>(
   machine: Machine<S, E, P, I, R>,
-  state: S,
-  event: E,
-  props: P,
-  scope: MachineScope = makeScope(machine.id, "pure"),
-  send: (event: E) => void = () => {},
+  state: NoInfer<S>,
+  event: NoInfer<E>,
+  props: NoInfer<P>,
+  elements: Elements = makeElements(machine.id, "pure"),
+  send: (event: NoInfer<E>) => void = () => {},
 ): S | undefined => {
   const node = machine.states[state._tag as S["_tag"]] as StateNode<
     S,
@@ -164,14 +175,14 @@ export const transition = <S extends Tagged, E extends Tagged, P, I, R>(
     R,
     S
   >
-  const ctx = { state, props, send, scope, event }
+  const args = { state, props, send, elements, event }
   const local = node.on?.[event._tag as E["_tag"]] as
     Transition<S, E, P, S, E> | undefined
-  const next = local?.(ctx)
+  const next = local?.(args)
   if (next !== undefined) return next
   const global = machine.on?.[event._tag as E["_tag"]] as
     Transition<S, E, P, S, E> | undefined
-  return global?.(ctx)
+  return global?.(args)
 }
 
 export type Listener<S> = (state: S) => void
@@ -185,12 +196,12 @@ export type Listener<S> = (state: S) => void
 export interface Handle<S extends Tagged, E extends Tagged, P> {
   readonly state: () => S
   readonly send: (event: E) => void
-  readonly service: Service<S, E, P>
+  readonly actor: Actor<S, E, P>
   readonly matches: (...tags: ReadonlyArray<S["_tag"]>) => boolean
 }
 
 /** A running machine: a tiny external store plus `send`. */
-export interface Service<S extends Tagged, E extends Tagged, P> {
+export interface Actor<S extends Tagged, E extends Tagged, P> {
   readonly state: () => S
   readonly props: () => P
   readonly send: (event: E) => void
@@ -198,7 +209,7 @@ export interface Service<S extends Tagged, E extends Tagged, P> {
   readonly subscribe: (listener: Listener<S>) => () => void
   readonly matches: (...tags: ReadonlyArray<S["_tag"]>) => boolean
   readonly hasTag: (tag: string) => boolean
-  readonly scope: MachineScope
+  readonly elements: Elements
 }
 
 export interface StartOptions {
@@ -213,17 +224,17 @@ export interface StartOptions {
 
 /**
  * Starts a machine outside Effect (what renderer adapters use). Effects run
- * with `services`. Returns the service and a `stop` that runs the current
+ * with `services`. Returns the actor and a `stop` that runs the current
  * state's exit and interrupts its fibers.
  */
-export const startSync = <S extends Tagged, E extends Tagged, P, I, R>(
+export const startUnsafe = <S extends Tagged, E extends Tagged, P, I, R>(
   machine: Machine<S, E, P, I, R>,
   input: I,
   services: Context.Context<R>,
   options: StartOptions = {},
-): { readonly service: Service<S, E, P>; readonly stop: () => void } => {
+): { readonly actor: Actor<S, E, P>; readonly stop: () => void } => {
   const run = Effect.runForkWith(services)
-  const scope = makeScope(machine.id, options.id)
+  const elements = makeElements(machine.id, options.id)
   let props = machine.props(input)
   let state = machine.initial(props)
   let stateScope: Scope.Closeable | undefined
@@ -234,11 +245,16 @@ export const startSync = <S extends Tagged, E extends Tagged, P, I, R>(
 
   const nodeOf = (s: S) =>
     machine.states[s._tag as S["_tag"]] as StateNode<S, E, P, R, S>
-  const ctxOf = (s: S): Ctx<S, E, P, S> => ({ state: s, props, send, scope })
+  const argsOf = (s: S): StateArgs<S, E, P, S> => ({
+    state: s,
+    props,
+    send,
+    elements,
+  })
 
   const enter = (s: S) => {
     const node = nodeOf(s)
-    const ctx = ctxOf(s)
+    const args = argsOf(s)
     const owned = Scope.makeUnsafe()
     stateScope = owned
     // runFork starts synchronously, so listeners are attached before send returns.
@@ -246,17 +262,17 @@ export const startSync = <S extends Tagged, E extends Tagged, P, I, R>(
       const fiber = run(Effect.provideService(effect, Scope.Scope, owned))
       Effect.runSync(Scope.addFinalizer(owned, Fiber.interrupt(fiber)))
     }
-    if (node.entry !== undefined) fork(node.entry(ctx))
-    for (const effect of node.effects ?? []) fork(effect(ctx))
+    if (node.entry !== undefined) fork(node.entry(args))
+    for (const effect of node.effects ?? []) fork(effect(args))
     for (const delayed of node.after ?? []) {
-      const delay = delayed.delay(ctx)
+      const delay = delayed.delay(args)
       if (delay === undefined) continue
       fork(
         Effect.sleep(delay).pipe(
           Effect.andThen(
             Effect.sync(() => {
               if (state !== s) return
-              const next = delayed.to(ctxOf(s))
+              const next = delayed.to(argsOf(s))
               if (next !== undefined) commit(s, { _tag: "@after" }, next)
             }),
           ),
@@ -269,7 +285,7 @@ export const startSync = <S extends Tagged, E extends Tagged, P, I, R>(
     const node = nodeOf(s)
     const owned = stateScope
     stateScope = undefined
-    const exit = node.exit?.(ctxOf(s)) ?? Effect.void
+    const exit = node.exit?.(argsOf(s)) ?? Effect.void
     const close =
       owned === undefined ? Effect.void : Scope.close(owned, Exit.void)
     run(Effect.andThen(close, exit))
@@ -293,7 +309,7 @@ export const startSync = <S extends Tagged, E extends Tagged, P, I, R>(
     try {
       while (queue.length > 0) {
         const next = queue.shift()!
-        const target = transition(machine, state, next, props, scope, send)
+        const target = transition(machine, state, next, props, elements, send)
         if (target !== undefined) commit(state, next, target)
       }
     } finally {
@@ -301,15 +317,15 @@ export const startSync = <S extends Tagged, E extends Tagged, P, I, R>(
     }
   }
 
-  const service: Service<S, E, P> = {
+  const actor: Actor<S, E, P> = {
     state: () => state,
     props: () => props,
     send,
-    scope,
+    elements,
     setProps: (next) => {
       const previous = props
       props = next
-      const target = machine.sync?.({ state, props, previous })
+      const target = machine.reconcile?.({ state, props, previous })
       if (target !== undefined) commit(state, { _tag: "@props" }, target)
     },
     subscribe: (listener) => {
@@ -323,7 +339,7 @@ export const startSync = <S extends Tagged, E extends Tagged, P, I, R>(
   enter(state)
 
   return {
-    service,
+    actor,
     stop: () => {
       if (stopped) return
       stopped = true
@@ -338,34 +354,24 @@ export const start = <S extends Tagged, E extends Tagged, P, I, R>(
   machine: Machine<S, E, P, I, R>,
   input: I,
   options?: StartOptions,
-): Effect.Effect<Service<S, E, P>, never, R | Scope.Scope> =>
+): Effect.Effect<Actor<S, E, P>, never, R | Scope.Scope> =>
   Effect.gen(function* () {
     const services = yield* Effect.context<R>()
-    const { service, stop } = startSync(machine, input, services, options)
+    const { actor, stop } = startUnsafe(machine, input, services, options)
     yield* Effect.addFinalizer(() => Effect.sync(stop))
-    return service
+    return actor
   })
 
-/** Awaits a fiber's exit, ignoring interruption (state left before it ended). */
-export const settled = <A, E>(fiber: Fiber.Fiber<A, E>): Effect.Effect<void> =>
-  Fiber.await(fiber).pipe(
-    Effect.flatMap((exit) =>
-      Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
-        ? Effect.logError("machine effect failed", exit.cause)
-        : Effect.void,
-    ),
-  )
-
-/** Anatomy: the named parts of a component, stamped with data-scope/data-part. */
+/** Anatomy: the named parts of a component, stamped with data-component/data-part. */
 export const anatomy = <const Parts extends ReadonlyArray<string>>(
   name: string,
   parts: Parts,
 ) =>
   Object.fromEntries(
-    parts.map((part) => [part, { "data-scope": name, "data-part": part }]),
+    parts.map((part) => [part, { "data-component": name, "data-part": part }]),
   ) as {
     readonly [K in Parts[number]]: {
-      readonly "data-scope": string
+      readonly "data-component": string
       readonly "data-part": K
     }
   }

@@ -6,12 +6,12 @@ machines as the sigil DOM example, unchanged.
 
 ## How it works
 
-| Export                    | Mechanism                                                                                                                                                 |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SigilProvider`           | React context holding a `Context.Context` of Effect services; machine effects run with it (default `Context.empty()`).                                    |
-| `useSignal(accessor)`     | `useSyncExternalStore`. `subscribe` opens a sigil `root` with a `watch` that stores the latest value and calls `notify`; `dispose` unsubscribes.          |
-| `useMachine(machine, in)` | `Machine.startSync` once per mount (lazily in a ref), state through `useSyncExternalStore(service.subscribe, service.state)`, returns a `Machine.Handle`. |
-| `normalizeProps(bag)`     | Renames `tabindex`/`class`/`for`/`readonly` to React's names and drops `undefined`.                                                                       |
+| Export                    | Mechanism                                                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SigilProvider`           | React context holding a `Context.Context` of Effect services; machine effects run with it (default `Context.empty()`).                                  |
+| `useSignal(accessor)`     | `useSyncExternalStore`. `subscribe` opens a sigil `root` with a `watch` that stores the latest value and calls `notify`; `dispose` unsubscribes.        |
+| `useMachine(machine, in)` | `Machine.startUnsafe` once per mount (lazily in a ref), state through `useSyncExternalStore(actor.subscribe, actor.state)`, returns a `Machine.Handle`. |
+| `normalizeProps(bag)`     | Renames `tabindex`/`class`/`for`/`readonly` to React's names and drops `undefined`.                                                                     |
 
 `Machine.Handle` is the renderer-neutral seam: sigil's own `useMachine` backs `state` with a signal, React
 backs it with the uSES snapshot. `Dialog.connect` and `Tabs.connect` do not know which.
@@ -49,15 +49,15 @@ machine (document listeners and fibers in the `Open` state's Scope). React only 
   no time-slicing). sigil itself is synchronous and glitch-free, so nothing is lost relative to it.
 - **Snapshot identity.** `getSnapshot` must return the same reference while nothing changed. `useSignal`
   caches the value the watcher last saw instead of calling the accessor, so an accessor returning a fresh
-  object per call does not loop. Machine state is already stable: `service.state()` only changes on commit.
+  object per call does not loop. Machine state is already stable: `actor.state()` only changes on commit.
 - **StrictMode.** Dev mode mounts, unmounts and remounts effects. `useMachine` starts the machine in render
   (the handle must exist for the first render: ids, state), stops it in the layout-effect cleanup and, when
   the effect re-runs on a stopped instance, starts a new one and forces a re-render. Visible effect in
   dev: a `defaultOpen` dialog calls `onOpenChange(true, false, true)`. Ids come from `useId()`, so the
   restarted instance keeps the same DOM ids (and SSR ids would match).
 - **Controlled props.** `input` is shallow-compared in a layout effect and pushed with
-  `service.setProps(machine.props(input))`; the machine's `sync` decides the new state. An inline
-  `onOpenChange` makes the compare fail every render, which is harmless (`sync` returns `undefined`).
+  `actor.setProps(machine.props(input))`; the machine's `reconcile` decides the new state. An inline
+  `onOpenChange` makes the compare fail every render, which is harmless (`reconcile` returns `undefined`).
 - **Prop naming.** The kit emits DOM attribute names (`tabindex`, `aria-*`, `hidden`, `onClick`). React
   needs `tabIndex`/`className`/`htmlFor`/`readOnly`; `aria-*`, `data-*`, `hidden`, `role`, `id` pass
   through. Typing: `NormalizedProps<T>` is `HTMLAttributes<T>` plus `type`/`htmlFor`/`readOnly`, so the
@@ -82,7 +82,7 @@ pragma wins in all three (the tests render real React elements; the bundle conta
 
 1. The `Handle` interface was enough: no kit change was needed. A renderer only has to make `state()`
    current at the time `connect` runs.
-2. Machines whose `startSync` runs effects immediately clash with React's "render is pure" rule. The ref
+2. Machines whose `startUnsafe` runs effects immediately clash with React's "render is pure" rule. The ref
    trick works in React 19 (the StrictMode double render reuses refs) but a machine whose `start` were split
    into `create` (pure: ids, initial state) and `run` (effects) would let the adapter start effects only in
    a layout effect, with no dev double-start. That is a candidate core change in `machine.ts`.

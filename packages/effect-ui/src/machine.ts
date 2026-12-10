@@ -6,7 +6,7 @@ import { Machine } from "sigil/machine"
 /**
  * Runs a sigil statechart inside an effect/ui component.
  *
- * - The running machine is a per-instance Layer (`Component.provide(props => binding.layer(...))`):
+ * - The actor machine is a per-instance Layer (`Component.provide(props => binding.layer(...))`):
  *   the instance's Scope owns it, so unmounting runs the current state's `exit` and interrupts its
  *   fibers.
  * - `changes` is a Subscription that mirrors every state into a message, so the Model holds the state.
@@ -24,7 +24,7 @@ export const make = <
   machine: Machine.Machine<S, E, P, I, R>,
   options: { readonly name: string; readonly event: Schema.Codec<E, unknown> },
 ) => {
-  const Running = Context.Service<Machine.Service<S, E, P>>(
+  const CurrentActor = Context.Service<Machine.Actor<S, E, P>>(
     `@sigil/effect-ui/${options.name}`,
   )
 
@@ -35,28 +35,28 @@ export const make = <
   const layer = (input: I, id: string) =>
     Send.toLayer(
       Effect.gen(function* () {
-        const running = yield* Running
+        const actor = yield* CurrentActor
         return ({ events }: { readonly events: ReadonlyArray<E> }) =>
           Effect.sync(() => {
-            for (const event of events) running.send(event)
+            for (const event of events) actor.send(event)
           })
       }),
     ).pipe(
       Layer.provideMerge(
-        Layer.effect(Running, Machine.start(machine, input, { id })),
+        Layer.effect(CurrentActor, Machine.start(machine, input, { id })),
       ),
     )
 
   const changes = <Msg>(toMessage: (state: S) => Msg) =>
     Subscription.make(
       `${options.name}/changes`,
-      Stream.callback<Msg, never, Machine.Service<S, E, P>>((queue) =>
+      Stream.callback<Msg, never, Machine.Actor<S, E, P>>((queue) =>
         Effect.gen(function* () {
-          const running = yield* Running
-          Queue.offerUnsafe(queue, toMessage(running.state()))
+          const actor = yield* CurrentActor
+          Queue.offerUnsafe(queue, toMessage(actor.state()))
           yield* Effect.acquireRelease(
             Effect.sync(() =>
-              running.subscribe((state) =>
+              actor.subscribe((state) =>
                 Queue.offerUnsafe(queue, toMessage(state)),
               ),
             ),
@@ -77,9 +77,9 @@ export const make = <
     const { state, input, id } = context
     const props = machine.props(input)
     let recording: Array<E> | undefined
-    const scope: Machine.MachineScope = {
+    const elements: Machine.Elements = {
       id: (part) => `${id}:${part}`,
-      element: (part) =>
+      get: (part) =>
         typeof document === "undefined"
           ? null
           : document.getElementById(`${id}:${part}`),
@@ -89,7 +89,7 @@ export const make = <
     const send = (event: E) => {
       recording?.push(event)
     }
-    const service: Machine.Service<S, E, P> = {
+    const actor: Machine.Actor<S, E, P> = {
       state: () => state,
       props: () => props,
       send,
@@ -98,12 +98,12 @@ export const make = <
       matches,
       hasTag: (tag) =>
         machine.states[state._tag as S["_tag"]].tags?.includes(tag) === true,
-      scope,
+      elements,
     }
     const handle: Machine.Handle<S, E, P> = {
       state: () => state,
       send,
-      service,
+      actor,
       matches,
     }
 
@@ -144,7 +144,7 @@ export const make = <
   }
 
   return {
-    Running,
+    CurrentActor,
     Send,
     layer,
     changes,

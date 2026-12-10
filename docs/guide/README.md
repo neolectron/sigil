@@ -1,0 +1,13 @@
+# sigil guide
+
+Short pages, one concept each. Every code block is copied from a test in [`snippets/`](snippets/), which
+`pnpm test` runs and `pnpm check` compares with the page, so the examples cannot drift from the code. Words
+follow the [glossary](../glossary.md).
+
+1. [Signals](01-signals.md): signal, computed, watch, owner, selector, provide / inject
+2. [Effects](02-effects.md): services, fork, resource, action
+3. [Views](03-views.md): the `h` builder, typed children, component, Show, For
+4. [Hosts](04-hosts.md): one view, any host
+5. [Machines](05-machines.md): states, state effects, actors, handles, connect, bind
+6. [Router](06-router.md): route tree, params and search, beforeLoad, loader, Outlet
+7. [Adapters](07-adapters.md): JSX, React, effect/ui, terminal

@@ -13,7 +13,7 @@ import {
 import { useMachine } from "sigil/machine"
 import { component } from "sigil/render"
 import { fork, signal } from "sigil/signal"
-import { renderTree } from "sigil/tree"
+import { renderTreeUnsafe } from "sigil/tree"
 
 const fakeStdin = () => {
   const listeners = new Set<(chunk: { toString(): string }) => void>()
@@ -28,7 +28,7 @@ const fakeStdin = () => {
 
 describe("paint", () => {
   it("lays out borders, rows and columns", () => {
-    const { root } = renderTree(
+    const { root } = renderTreeUnsafe(
       t.box(
         { border: "round", title: "Hi", paddingX: 1 },
         t.box(
@@ -52,7 +52,7 @@ describe("paint", () => {
   })
 
   it("shares free width between flexible boxes and emits SGR codes", () => {
-    const { root } = renderTree(
+    const { root } = renderTreeUnsafe(
       t.box(
         { direction: "row" },
         t.box({ border: "single" }, t.text("x")),
@@ -88,7 +88,7 @@ describe("paint", () => {
 describe("reactivity", () => {
   it("repaints when a signal changes", () => {
     const count = signal(1)
-    const { root, dispose } = renderTree(
+    const { root, dispose } = renderTreeUnsafe(
       t.box(
         { border: "single" },
         t.text(() => `count ${count()}`),

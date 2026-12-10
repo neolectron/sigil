@@ -23,7 +23,7 @@ export interface Owner {
   readonly parent: Owner | undefined
   children: Array<Owner> | undefined
   cleanups: Array<() => void> | undefined
-  context: Map<symbol, unknown> | undefined
+  provided: Map<symbol, unknown> | undefined
   disposed: boolean
 }
 
@@ -93,7 +93,7 @@ class Computation<A> implements Source, Owner {
   sources: Array<Source> | undefined = undefined
   children: Array<Owner> | undefined = undefined
   cleanups: Array<() => void> | undefined = undefined
-  context: Map<symbol, unknown> | undefined = undefined
+  provided: Map<symbol, unknown> | undefined = undefined
   disposed = false
   state: NodeState = DIRTY
   value: A | undefined = undefined
@@ -326,7 +326,7 @@ export const untrack = <A>(fn: () => A): A => {
 }
 
 /** Opens a new ownership scope. Nothing created inside outlives `dispose`. */
-export const root = <A>(
+export const owner = <A>(
   fn: (dispose: () => void) => A,
   parent: Owner | undefined = currentOwner,
 ): A => {
@@ -334,7 +334,7 @@ export const root = <A>(
     parent,
     children: undefined,
     cleanups: undefined,
-    context: undefined,
+    provided: undefined,
     disposed: false,
   }
   const dispose = () => {
@@ -362,31 +362,30 @@ export const runWithOwner = <A>(owner: Owner | undefined, fn: () => A): A => {
   }
 }
 
-/** A value looked up through the owner tree, like React context. */
-export interface ContextKey<A> {
+/** A typed key for a value provided to an owner and injected by anything created under it. */
+export interface InjectionKey<A> {
   readonly id: symbol
   readonly defaultValue: A | undefined
 }
 
-export const contextKey = <A>(
+export const injectionKey = <A>(
   name: string,
   defaultValue?: A,
-): ContextKey<A> => ({
+): InjectionKey<A> => ({
   id: Symbol(name),
   defaultValue,
 })
 
-export const provideContext = <A>(key: ContextKey<A>, value: A): void => {
-  if (currentOwner === undefined)
-    throw new Error("provideContext needs an owner")
-  ;(currentOwner.context ??= new Map()).set(key.id, value)
+export const provide = <A>(key: InjectionKey<A>, value: A): void => {
+  if (currentOwner === undefined) throw new Error("provide needs an owner")
+  ;(currentOwner.provided ??= new Map()).set(key.id, value)
 }
 
-export const readContext = <A>(key: ContextKey<A>): A => {
+export const inject = <A>(key: InjectionKey<A>): A => {
   let owner = currentOwner
   while (owner !== undefined) {
-    if (owner.context?.has(key.id) === true)
-      return owner.context.get(key.id) as A
+    if (owner.provided?.has(key.id) === true)
+      return owner.provided.get(key.id) as A
     owner = owner.parent
   }
   if (key.defaultValue === undefined)

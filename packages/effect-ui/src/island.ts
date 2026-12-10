@@ -1,7 +1,7 @@
 import { Effect, Queue, Stream } from "effect"
 import { Mount } from "effect/ui"
 import type { Command } from "effect/ui"
-import { renderSync } from "sigil/dom"
+import { renderUnsafe } from "sigil/dom"
 import { type Accessor, signal } from "sigil/signal"
 import { type Child, component } from "sigil/render"
 
@@ -35,8 +35,8 @@ export const make = <
           const current = signal(initial)
           const services = yield* Effect.context<never>()
           const emit = (value: A) => Queue.offerUnsafe(queue, value)
-          const dispose = renderSync(
-            component(() => render(current, emit))({}),
+          const dispose = renderUnsafe(
+            component(() => render(current, emit))(),
             node,
             services,
           )

@@ -46,14 +46,14 @@ React or terminal adapter is ~30 lines, like `dom/machine.ts`.
 [`signal/core.ts`](../packages/sigil/src/signal/core.ts) is a push-pull graph (Reactively / alien-signals
 family). A write marks dependents `DIRTY`/`CHECK`; a read refreshes only what is stale; watchers flush once
 when the outermost write or `batch` ends. Every computation is an owner: rerunning or disposing it disposes
-its children and runs `onCleanup`s. Context (`provideContext`/`readContext`) walks the owner chain.
+its children and runs `onCleanup`s. Context (`provide`/`inject`) walks the owner chain.
 
 Effect does not track reads, so it is not the signal graph (see
 [effect-primitives.md §4](research/effect-primitives.md)). It does everything around it:
 [`signal/effect.ts`](../packages/sigil/src/signal/effect.ts) ties fibers to owners.
 
 ```ts
-const services = readContext(ServicesKey) // the app Layer's Context, provided at mount
+const services = inject(ServicesKey) // the app Layer's Context, provided at mount
 fork(effect) // interrupted when the owner reruns or is disposed
 resource(key, (k) => loadEffect(k)) // AsyncResult<A, E>; a new key interrupts the old fiber,
 // the previous value stays visible with waiting: true
@@ -88,7 +88,7 @@ export const machine = Machine.make<DialogState, DialogEvent>()({
   id: "dialog",
   props: (input: DialogInput): DialogProps => ({ modal: input.modal ?? true, ... }), // defaults
   initial: (props) => ((props.open ?? props.defaultOpen) ? opened() : closed()),
-  sync: ({ state, props }) => /* controlled `open` prop → target state */,
+  reconcile: ({ state, props }) => /* controlled `open` prop → target state */,
   states: {
     Closed: { on: { Open: opened, Toggle: opened } },
     Open: {
@@ -123,7 +123,7 @@ Semantics:
    them) and then runs `exit`. Effects need no cleanup bookkeeping: `listen(document, "keydown", f)` is
    `Effect.callback` with a finalizer.
 4. Handlers return the next state or `undefined` (not handled); the machine-level `on` is the fallback.
-5. `sync` reconciles controlled props; `useMachine` re-runs it when an accessor input changes.
+5. `reconcile` maps controlled props to a state; `useMachine` re-runs it when an accessor input changes.
 6. Machine effects run with the app's services (`R`), so a machine can call an API service.
 
 Not done: hierarchy and parallel regions (zag ships ~50 machines without them), history, an inspector UI.

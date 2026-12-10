@@ -1,4 +1,4 @@
-import { For, h, renderSync } from "sigil/dom"
+import { For, h, renderUnsafe } from "sigil/dom"
 import { batch, selector, type Signal, signal } from "sigil/signal"
 import { type Bench, labels } from "./data.ts"
 
@@ -17,7 +17,7 @@ export const sigil = (tbody: HTMLElement): Bench => {
   const remove = (index: number) =>
     rows.update((all) => all.filter((_, i) => i !== index))
   const select = (index: number) => selected.set(rows.peek()[index]?.id ?? 0)
-  renderSync(
+  renderUnsafe(
     For({
       each: rows,
       children: (row) =>

@@ -227,7 +227,7 @@ const sgr = (style: Style): string => {
 }
 
 /**
- * Paints a tree (a `renderTree` root, or any node) into `width`-cell lines.
+ * Paints a tree (a `renderTreeUnsafe` root, or any node) into `width`-cell lines.
  * `ansi: false` leaves styles out, for snapshots and tests.
  */
 export const paint = (

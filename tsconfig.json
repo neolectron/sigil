@@ -135,6 +135,7 @@
     "packages/*/test",
     "packages/*/bench",
     "bench",
+    "docs/guide/snippets",
     "examples/*/src",
     "examples/*/vite.config.ts",
     "vitest.config.ts"

@@ -3,8 +3,8 @@ import {
   type Accessor,
   computed,
   onCleanup,
-  provideContext,
-  root,
+  provide,
+  owner,
   untrack,
   watch,
 } from "../signal/core.ts"
@@ -244,13 +244,16 @@ export type TagOf<V> = V extends View<infer T> ? T : string
 
 /**
  * Declares a component: `fn` runs when the view is built, under the owner
- * that inserts it, so it can read context, start machines and fork Effects.
+ * that inserts it, so it can inject values, start machines and fork Effects.
+ * It takes the props `fn` takes, or none: `Item({ label })`, `Outlet()`.
  * Its root tag is kept, so `component((p) => h.li(...))` fits in a list.
  */
 export const component =
-  <P, V extends Child>(fn: (props: P) => V) =>
-  (props: P): View<TagOf<V>> =>
-    view<TagOf<V>>(() => untrack(() => nodes(fn(props))))
+  <Args extends [] | [props: unknown], V extends Child>(
+    fn: (...args: Args) => V,
+  ) =>
+  (...args: Args): View<TagOf<V>> =>
+    view<TagOf<V>>(() => untrack(() => nodes(fn(...args))))
 
 /** Renders `children` while `when` is truthy, else `fallback`. */
 export const Show = <T, V extends Child, F extends Child = undefined>(props: {
@@ -334,7 +337,7 @@ export const For = <T, V extends Child>(props: {
     let showingFallback = false
 
     const build = (item: T, index: number, into: HostNode): Row =>
-      root((dispose) => {
+      owner((dispose) => {
         const built = nodes(props.children(item, index))
         if (built.length === 1 && !host.isText(built[0]!)) {
           host.insert(into, built[0]!, null)
@@ -414,14 +417,14 @@ export const For = <T, V extends Child>(props: {
  * Renders `child` into `container` with `host`, under a fresh owner that
  * provides `services` to every Effect started below. Returns its dispose.
  */
-export const mount = (
+export const mountUnsafe = (
   host: Host,
   child: Child,
   container: HostNode,
   services?: Context.Context<never>,
 ): (() => void) =>
-  root((dispose) => {
-    if (services !== undefined) provideContext(ServicesKey, services)
+  owner((dispose) => {
+    if (services !== undefined) provide(ServicesKey, services)
     return withHost(host, () => {
       const start = host.createMarker("sigil")
       const end = host.createMarker("/sigil")

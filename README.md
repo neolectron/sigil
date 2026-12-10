@@ -38,6 +38,8 @@ export const noteRoute = Route.make(notesRoute, {
 
 ## Read
 
+- [docs/guide/](docs/guide/README.md): one short page per concept, with snippets that run as tests.
+- [docs/glossary.md](docs/glossary.md): the words sigil uses, in code and docs.
 - [docs/design.md](docs/design.md): how it works, the navigation lifecycle, the defaults, next steps.
 - [docs/comparison.md](docs/comparison.md): charts of what comes from Effect UI, TanStack Router, Solid,
   Effect Atom, zag-js and others.

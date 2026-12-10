@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import { Machine } from "sigil/machine"
-import { type Accessor, root, untrack, watch } from "sigil/signal"
+import { type Accessor, owner, untrack, watch } from "sigil/signal"
 
 /**
  * React adapter for sigil: signals and machines become external stores read
@@ -41,7 +41,7 @@ export const useSignal = <A>(accessor: Accessor<A>): A => {
     return {
       get: () => value,
       subscribe: (notify: () => void) =>
-        root((dispose) => {
+        owner((dispose) => {
           let first = true
           watch(() => {
             const next = accessor()
@@ -61,7 +61,7 @@ export const useSignal = <A>(accessor: Accessor<A>): A => {
 }
 
 interface Running<S extends Machine.Tagged, E extends Machine.Tagged, P> {
-  readonly service: Machine.Service<S, E, P>
+  readonly actor: Machine.Actor<S, E, P>
   readonly stop: () => void
   stopped: boolean
 }
@@ -104,12 +104,12 @@ export const useMachine = <
   const services = useContext(ServicesContext) as Context.Context<R>
   const id = useId()
   const start = (): Running<S, E, P> => {
-    const started = Machine.startSync(machine, input, services, {
+    const started = Machine.startUnsafe(machine, input, services, {
       id,
       ...options,
     })
     const running: Running<S, E, P> = {
-      service: started.service,
+      actor: started.actor,
       stopped: false,
       stop: () => {
         running.stopped = true
@@ -128,22 +128,18 @@ export const useMachine = <
     }
     return ref.current!.stop
   }, [])
-  const { service } = ref.current
+  const { actor } = ref.current
   const previous = useRef(input)
   useLayoutEffect(() => {
     if (shallowEqual(previous.current, input)) return
     previous.current = input
-    service.setProps(machine.props(input))
+    actor.setProps(machine.props(input))
   })
-  const state = useSyncExternalStore(
-    service.subscribe,
-    service.state,
-    service.state,
-  )
+  const state = useSyncExternalStore(actor.subscribe, actor.state, actor.state)
   return {
     state: () => state,
-    send: service.send,
-    service,
+    send: actor.send,
+    actor,
     matches: (...tags) => tags.includes(state._tag as S["_tag"]),
   }
 }

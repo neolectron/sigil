@@ -1,6 +1,6 @@
 import { type Context, Effect, Queue, Stream } from "effect"
 import type { Child } from "sigil/render"
-import { renderTree, type TreeFragment } from "sigil/tree"
+import { renderTreeUnsafe, type TreeFragment } from "sigil/tree"
 import { paint } from "./paint.ts"
 
 /** What the renderer needs from `process.stdout`; a test passes a recorder. */
@@ -133,7 +133,7 @@ export const renderTerminal = Effect.fnUntraced(function* <R = never>(
         stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l")
       }),
   )
-  const { root, dispose } = renderTree(child, {
+  const { root, dispose } = renderTreeUnsafe(child, {
     onChange: () => Queue.offerUnsafe(dirty, undefined),
     services: services as Context.Context<never>,
   })

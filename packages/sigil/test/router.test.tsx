@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
-import { renderSync } from "sigil/dom"
+import { renderUnsafe } from "sigil/dom"
 import {
   History,
   Link,
@@ -116,7 +116,7 @@ const setup = (url: string, user?: string) => {
   const history = History.memory(url)
   const router = Router.make({ root: rootRoute, history, context: { user } })
   const container = document.createElement("div")
-  const dispose = renderSync(<RouterView router={router} />, container)
+  const dispose = renderUnsafe(<RouterView router={router} />, container)
   cleanups.push(() => {
     dispose()
     router.dispose()
@@ -189,7 +189,7 @@ describe("router", () => {
       yield* settled
       const link = document.createElement("div")
       container.append(link)
-      renderSync(
+      renderUnsafe(
         <RouterProvider router={router}>
           <Link to={postRoute} params={{ id: 7 }}>
             seven
@@ -266,7 +266,7 @@ describe("router", () => {
       yield* settled
       const holder = document.createElement("div")
       container.append(holder)
-      renderSync(
+      renderUnsafe(
         <RouterProvider router={router}>
           <Link to={postsRoute}>posts</Link>
         </RouterProvider>,

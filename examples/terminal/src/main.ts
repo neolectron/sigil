@@ -1,12 +1,12 @@
 import { Effect, Stream } from "effect"
 import { paint, readKeys, renderTerminal } from "@sigil/terminal"
-import { renderTree } from "sigil/tree"
+import { renderTreeUnsafe } from "sigil/tree"
 import { App } from "./app.ts"
 
 const width = Math.min(process.stdout.columns ?? 72, 72)
 
 if (process.argv.includes("--once")) {
-  const { root, dispose } = renderTree(App({ keys: Stream.empty }))
+  const { root, dispose } = renderTreeUnsafe(App({ keys: Stream.empty }))
   const ansi = process.stdout.isTTY === true
   process.stdout.write(`${paint(root, width, { ansi }).join("\n")}\n`)
   dispose()
