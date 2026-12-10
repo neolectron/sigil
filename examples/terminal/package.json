@@ -10,6 +10,7 @@
     "sigil": "workspace:*",
     "@sigil/kit": "workspace:*",
     "@sigil/terminal": "workspace:*",
-    "effect": "4.2.0"
+    "effect": "4.2.0",
+    "@sigil/design": "workspace:*"
   }
 }

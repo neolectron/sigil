@@ -44,6 +44,8 @@ export const noteRoute = Route.make(notesRoute, {
 - [docs/comparison.md](docs/comparison.md): charts of what comes from Effect UI, TanStack Router, Solid,
   Effect Atom, zag-js and others.
 - [docs/adapters/](docs/adapters/README.md): renderers and bindings, with a comparison matrix.
+- [docs/styling.md](docs/styling.md): the examples' design system (`@sigil/design`, yumcss), build-time CSS,
+  the terminal backend, sizes.
 - [docs/performance.md](docs/performance.md): DOM and bundle benchmarks, what was optimised.
 - [docs/findings.md](docs/findings.md): running log of what we learned.
 - [docs/research/](docs/research/): the research behind it, with source references.
@@ -57,6 +59,7 @@ export const noteRoute = Route.make(notesRoute, {
 | `packages/sigil/src/machine` | statechart interpreter, state Scopes, `anatomy`                              |
 | `packages/sigil/src/router`  | `Route`, `Router`, `History`, `Link`, `Outlet`, `useMatch`                   |
 | `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                        |
+| `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend |
 | `examples/notes`             | the demo app                                                                 |
 
 ## Run

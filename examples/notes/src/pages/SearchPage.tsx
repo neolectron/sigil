@@ -1,6 +1,7 @@
 import { For } from "sigil/dom"
 import { Link, useMatch } from "sigil/router"
 import { noteRoute, searchRoute } from "../routes.tsx"
+import { styles } from "../styles.ts"
 
 export default function SearchPage() {
   const match = useMatch(searchRoute)
@@ -8,6 +9,7 @@ export default function SearchPage() {
     <section>
       <h1>Search</h1>
       <input
+        class={styles.input}
         value={() => match.search().q}
         placeholder="Filter titles"
         onInput={(event) =>
@@ -17,7 +19,7 @@ export default function SearchPage() {
           )
         }
       />
-      <p class="muted">
+      <p class={styles.muted}>
         {() => `page ${match.search().page} · ${match.data().length} result(s)`}
       </p>
       <ul>
@@ -28,7 +30,7 @@ export default function SearchPage() {
         >
           {(note) => (
             <li>
-              <Link to={noteRoute} params={{ id: note.id }}>
+              <Link class={styles.link} to={noteRoute} params={{ id: note.id }}>
                 {note.title}
               </Link>
             </li>
@@ -36,6 +38,7 @@ export default function SearchPage() {
         </For>
       </ul>
       <button
+        class={styles.button}
         onClick={() => match.setSearch((search) => ({ page: search.page + 1 }))}
       >
         Next page

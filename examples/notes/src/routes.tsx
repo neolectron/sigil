@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect"
 import { Link, Outlet, Route, usePending, useRouter } from "sigil/router"
 import { Notes } from "./Notes.ts"
 import { Session } from "./Session.ts"
+import { styles } from "./styles.ts"
 
 /**
  * The route tree. A route with children is a layout; its component renders
@@ -14,23 +15,31 @@ export const rootRoute = Route.root({
     const pending = usePending()
     const router = useRouter()
     return (
-      <div class="app">
+      <div class={styles.app}>
         <div
-          class="progress"
+          class={() => (pending() ? styles.progressActive : styles.progress)}
           data-active={() => (pending() ? "true" : "false")}
         />
-        <header>
+        <header class={styles.header}>
           <strong>sigil notes</strong>
-          <nav>
-            <Link to={indexRoute}>Home</Link>
-            <Link to={notesRoute}>Notes</Link>
-            <Link to={searchRoute} search={{ q: "s" }}>
+          <nav class={styles.nav}>
+            <Link class={styles.link} to={indexRoute}>
+              Home
+            </Link>
+            <Link class={styles.link} to={notesRoute}>
+              Notes
+            </Link>
+            <Link class={styles.link} to={searchRoute} search={{ q: "s" }}>
               Search
             </Link>
-            <Link to={settingsRoute}>Settings</Link>
-            <Link to={adminRoute}>Admin</Link>
+            <Link class={styles.link} to={settingsRoute}>
+              Settings
+            </Link>
+            <Link class={styles.link} to={adminRoute}>
+              Admin
+            </Link>
           </nav>
-          <span class="crumbs">
+          <span class={styles.crumbs}>
             {() =>
               router
                 .meta()
@@ -46,11 +55,13 @@ export const rootRoute = Route.root({
       </div>
     )
   },
-  pendingComponent: () => <p class="muted">Loading…</p>,
+  pendingComponent: () => <p class={styles.muted}>Loading…</p>,
   errorComponent: ({ error, reset }) => (
-    <div class="error">
+    <div class={styles.error}>
       <p>Something failed: {String(error)}</p>
-      <button onClick={reset}>Retry</button>
+      <button class={styles.button} onClick={reset}>
+        Retry
+      </button>
     </div>
   ),
   notFoundComponent: () => <p>Nothing here.</p>,
@@ -80,7 +91,7 @@ export const notesRoute = Route.make(rootRoute, {
 
 export const notesIndexRoute = Route.make(notesRoute, {
   path: "/",
-  component: () => <p class="muted">Pick a note.</p>,
+  component: () => <p class={styles.muted}>Pick a note.</p>,
 })
 
 export const noteRoute = Route.make(notesRoute, {

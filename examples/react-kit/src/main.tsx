@@ -6,7 +6,6 @@ import { SigilProvider } from "@sigil/react"
 import { watch } from "sigil/signal"
 import { App } from "./App.tsx"
 import { clicks } from "./clicks.ts"
-import "./styles.css"
 
 watch(() => {
   document.title = `${clicks()} clicks · sigil kit in React`

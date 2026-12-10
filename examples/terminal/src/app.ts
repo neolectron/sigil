@@ -1,4 +1,5 @@
 import { Effect, Random, Schedule, Stream } from "effect"
+import { box, text } from "@sigil/design/terminal"
 import { Tabs } from "@sigil/kit"
 import { type Key, t } from "@sigil/terminal"
 import { useMachine } from "sigil/machine"
@@ -18,6 +19,16 @@ const bars = "▁▂▃▄▅▆▇█"
 const wave = Array.from({ length: 40 }, (_, i) =>
   Math.round(50 + 40 * Math.sin(i / 3)),
 )
+
+/** The same design vocabulary and tokens as the web examples, lowered to cells and ANSI colors. */
+const frame = box({
+  $frame: { border: "$cyan-400", corners: "md", padX: "sm" },
+})
+const panel = box({ $frame: { corners: "none", padX: "sm" } })
+const row = box({ $layout: { flow: "stackX", gap: "sm" } })
+const ok = text({ $text: { color: "$green-400" } })
+const warm = text({ $text: { color: "$amber-400" } })
+const strong = text({ $text: { weight: "strong" } })
 
 interface Todo {
   readonly id: number
@@ -89,14 +100,9 @@ export const App = component((props: { readonly keys: Stream.Stream<Key> }) => {
     ),
   )
   return t.box(
-    {
-      border: "round",
-      title: "sigil · terminal",
-      paddingX: 1,
-      borderColor: "cyan",
-    },
+    { ...frame, title: "sigil · terminal" },
     t.box(
-      { direction: "row", gap: 1 },
+      row,
       ...panels.map((panel) =>
         t.text(
           {
@@ -110,38 +116,25 @@ export const App = component((props: { readonly keys: Stream.Stream<Key> }) => {
       t.text({ dim: true }, "←/→ tabs  q quit"),
     ),
     t.box(
-      {
-        bind: api.content("Overview"),
-        border: "single",
-        title: "Overview",
-        paddingX: 1,
-      },
+      { ...panel, bind: api.content("Overview"), title: "Overview" },
       t.text("Views are host-independent: this is the in-memory tree host,"),
       t.text("painted to ANSI lines. The tabs are @sigil/kit's machine."),
-      t.text({ color: "green" }, () => `uptime ${uptime()}s`),
+      t.text(ok, () => `uptime ${uptime()}s`),
     ),
     t.box(
-      { bind: api.content("CPU"), border: "single", title: "CPU", paddingX: 1 },
+      { ...panel, bind: api.content("CPU"), title: "CPU" },
       t.box(
-        { direction: "row", gap: 1 },
-        t.text({ color: "yellow" }, () =>
+        row,
+        t.text(warm, () =>
           cpu()
             .map((v) => bars[Math.min(7, Math.floor(v / 12.5))])
             .join(""),
         ),
-        t.text(
-          { bold: true },
-          () => `${String(cpu().at(-1) ?? 0).padStart(3)}%`,
-        ),
+        t.text(strong, () => `${String(cpu().at(-1) ?? 0).padStart(3)}%`),
       ),
     ),
     t.box(
-      {
-        bind: api.content("Todos"),
-        border: "single",
-        title: "Todos",
-        paddingX: 1,
-      },
+      { ...panel, bind: api.content("Todos"), title: "Todos" },
       For({
         each: todos,
         key: (todo) => todo.id,

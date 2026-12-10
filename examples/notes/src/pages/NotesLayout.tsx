@@ -4,6 +4,7 @@ import { Link, Outlet, useMatch, useRouter } from "sigil/router"
 import { action } from "sigil/signal"
 import { Notes } from "../Notes.ts"
 import { noteRoute, notesRoute } from "../routes.tsx"
+import { styles } from "../styles.ts"
 
 export default function NotesLayout() {
   const notes = useMatch(notesRoute)
@@ -14,13 +15,17 @@ export default function NotesLayout() {
     ),
   )
   return (
-    <div class="split">
+    <div class={styles.split}>
       <aside>
-        <ul>
+        <ul class={styles.list}>
           <For each={notes.data} key={(note) => note.id}>
             {(note) => (
               <li>
-                <Link to={noteRoute} params={{ id: note.id }}>
+                <Link
+                  class={styles.link}
+                  to={noteRoute}
+                  params={{ id: note.id }}
+                >
                   {note.title}
                 </Link>
               </li>
@@ -28,6 +33,7 @@ export default function NotesLayout() {
           </For>
         </ul>
         <button
+          class={styles.button}
           disabled={create.pending}
           onClick={() => create.run(`Note ${notes.data().length + 1}`)}
         >

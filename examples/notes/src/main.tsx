@@ -1,7 +1,6 @@
 import { Effect, Layer } from "effect"
 import { render } from "sigil/dom"
 import { History, Router, RouterView } from "sigil/router"
-import "./styles.css"
 import { Notes } from "./Notes.ts"
 import { rootRoute } from "./routes.tsx"
 import { Session } from "./Session.ts"

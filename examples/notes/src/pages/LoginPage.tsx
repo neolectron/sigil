@@ -3,6 +3,7 @@ import { useMatch, useRouter } from "sigil/router"
 import { action, signal } from "sigil/signal"
 import { Session } from "../Session.ts"
 import { loginRoute } from "../routes.tsx"
+import { styles } from "../styles.ts"
 
 export default function LoginPage() {
   const match = useMatch(loginRoute)
@@ -19,10 +20,13 @@ export default function LoginPage() {
     <section>
       <h1>Sign in</h1>
       <input
+        class={styles.input}
         value={name}
         onInput={(event) => name.set((event.target as HTMLInputElement).value)}
       />
-      <button onClick={() => signIn.run()}>Sign in</button>
+      <button class={styles.button} onClick={() => signIn.run()}>
+        Sign in
+      </button>
     </section>
   )
 }

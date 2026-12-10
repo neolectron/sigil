@@ -97,6 +97,13 @@ FindMyWay.find: ~1.1 µs/op
   **4.5 KB**, Effect core (`runFork`) 33 KB, `Schema` decode 104 KB, `Atom`+`AtomRegistry` 57 KB,
   HttpApi+urlBuilder+FindMyWay 146 KB, **`HttpRouter` demo (§1.4) 169 KB**, `effect/ui` `Route` 171 KB.
 
+> **Correction (2026-12-10).** These sizes are wrong for a real app build. Re-measured with Vite 8
+> (Rolldown, minified, tree-shaken, gzip; `pnpm size`, [bench/size](../../bench/size)): Effect core
+> **7.6 kB**, FindMyWay **4.8 kB**, the HttpRouter demo **37.5 kB** (49.7 kB without `@sigil/vite`'s
+> tree-shaking settings). The esbuild numbers above did not tree-shake Effect's namespace re-exports.
+> The conclusion still holds for other reasons (one route per URL, HTTP responses as values), but size is
+> not one of them: a whole sigil routed app is 37.2 kB. See [performance.md](../performance.md).
+
 ### 1.4 Proof: routing a browser URL through HttpRouter to a value
 
 `HttpServerResponse` is the only return type a route allows, but `HttpServerResponse.raw(body: unknown)`

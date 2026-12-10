@@ -106,6 +106,18 @@ page and on guide snippets that no longer match the code.
 | **adapter** | A package that renders sigil views on another host, or lets another framework drive sigil machines and signals. | `@sigil/terminal`, `@sigil/react`, `@sigil/effect-ui` |
 | **island**  | A sigil view mounted inside another framework's component.                                                      | `Island.make` (effect/ui)                             |
 
+## Styling — `@sigil/design`
+
+| Term                  | Meaning                                                                                                       | Code                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| **design token**      | A named value of the design system, in a group: a palette color, a spacing step, a radius.                    | `spacing.lg`, `colors.$cyan-400`       |
+| **role**              | A semantic color token named by intent; its value changes with the theme. Color properties accept only roles. | `text`, `muted`, `panel`, `ok`         |
+| **preset**            | The design system as data: tokens, roles, conditions, and which properties accept which tokens.               | `preset` (yumcss `define.preset`)      |
+| **css instance**      | The function bound to the preset that turns a typed style object into a class string.                         | `css.class({ … })`                     |
+| **atomic class**      | One class per (condition, property, value), shared by every element that uses it; written at build time.      | `design()` (Vite plugin), `yumcss:css` |
+| **design vocabulary** | yumcss's host-neutral style objects (`$frame`, `$layout`, `$text`), lowered to CSS or to terminal props.      | `box(...)`, `text(...)`                |
+| **style backend**     | What lowers the design vocabulary for one host: CSS on the web, `@sigil/terminal` props in a terminal.        | `@sigil/design/terminal`               |
+
 ## Retired words
 
 `check-docs.mjs` rejects these outside `docs/research/` (research describes other products in their own words).

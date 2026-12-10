@@ -3,7 +3,6 @@ import { KeyValueStore } from "effect/persistence"
 import { render } from "sigil/dom"
 import { History, Router, RouterView } from "sigil/router"
 import { rootRoute } from "./routes.ts"
-import "./styles.css"
 import { Todos } from "./Todos.ts"
 
 const App = Layer.effectDiscard(

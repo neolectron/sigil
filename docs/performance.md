@@ -71,11 +71,68 @@ Where the bytes go (from sourcemaps; script in the scratchpad, logic in this doc
 
 sigil itself is about 9 kB of a 48 kB routed app; Effect is the rest.
 
+## HttpRouter size, re-measured
+
+The research reported Effect's HttpRouter at 169 KB gzip. That was an esbuild build that did not tree-shake
+Effect's namespace re-exports. Real numbers, each entry built alone by Vite 8 with `@sigil/vite`
+([bench/size](../bench/size), `pnpm size`):
+
+| Entry             | What it does                                                                |      min |    gzip |
+| ----------------- | --------------------------------------------------------------------------- | -------: | ------: |
+| `effect-core.ts`  | `Effect.runFork` of one `Effect.sync`                                       |  24.5 kB |  7.6 kB |
+| `findmyway.ts`    | FindMyWay: two routes, one match                                            |  15.1 kB |  4.8 kB |
+| `httprouter.ts`   | HttpRouter: two routes, `fromWeb(new Request(location.href))`, one dispatch | 129.2 kB | 37.5 kB |
+| `sigil-router.ts` | a whole sigil app: router, signals, DOM host, one route                     | 128.7 kB | 37.2 kB |
+
+Without `@sigil/vite`'s tree-shaking settings the HttpRouter entry is 49.7 kB. HttpRouter is therefore not
+huge, and its cost is mostly what any Effect app pays anyway: the Effect runtime and the Schema parser. What
+it adds on top for a client (Multipart, `ByteSize`, request parsing) is server code a browser never runs.
+sigil still matches with FindMyWay alone because HttpRouter picks one route per URL (no layouts) and
+returns HTTP responses, not because of size.
+
+In the sigil router entry, the Schema parser (`SchemaAST` and its interpreter, about 9 kB gzip) is there even
+though the one route declares no params or search: `route.ts` imports `Schema`. Effect schemas do not carry a
+Standard Schema `~standard` property, so avoiding the import would mean wrapping every params/search schema.
+For an Effect app, which uses Schema for its data anyway, that would save nothing, so the API stays.
+
+## Vite
+
+`@sigil/vite` ([packages/vite](../packages/vite/src/index.ts)) replaces the config each example repeated:
+
+| Setting                                                                          | Why                                                                                                 |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `resolve.dedupe: ["effect"]`                                                     | one copy of Effect, or services and schemas from two copies stop matching                           |
+| JSX for `@sigil/jsx`, unless the app set its own                                 | JSX apps need no config; React apps keep `importSource: "react"`                                    |
+| `treeshake: { propertyReadSideEffects: false, unknownGlobalSideEffects: false }` | Effect and sigil have no side effects on property or global reads; Rolldown can then drop much more |
+
+Measured on the example apps (all JS chunks, gzip):
+
+| App           |  before | with `@sigil/vite` |
+| ------------- | ------: | -----------------: |
+| dashboard     | 22.9 kB |            22.8 kB |
+| todos         | 48.5 kB |            46.7 kB |
+| notes         | 54.8 kB |            49.7 kB |
+| effect-ui-kit | 84.6 kB |            82.7 kB |
+| react-kit     | 84.5 kB |            84.4 kB |
+
+The notes app with those settings was checked with the full browser walkthrough (preload, pending UI,
+interrupted navigation, guard, search, dialog, not found): all pass. `target: "esnext"` and turning off the
+modulepreload polyfill changed nothing measurable (under 0.3 kB).
+
+**Lazy loading** already works without plugin help: `Route.lazy(() => import("./Page.ts"))` makes one chunk
+per page, and because the router loads a route's component together with its data on intent, hovering a link
+fetches the page's chunk and its data in parallel, 50 ms after the pointer arrives. Notes ships 8 chunks; the
+first load needs only the shell.
+
+**Dev server**: checked with [bench/dev-load.ts](../bench/dev-load.ts) on the notes app from an empty Vite
+cache. First render in about 500 ms, 39 requests, and no full reload when lazy routes load later (Vite did not
+need to re-optimise dependencies). Nothing to fix there.
+
 ## Next obvious steps (not done)
 
-1. **Schema is 12 kB of the router.** Search and params decoding use `Schema.decodeUnknownOption` per field.
-   Apps that already use Schema pay nothing extra, but a router without Schema-typed search would not need it.
-   Option: accept any Standard Schema, so a lighter validator works too.
+1. **Hot module replacement for components.** Today an edited view reloads the page (state is lost). A
+   `@sigil/vite` transform that wraps `component(...)` exports and swaps them in place, as solid-refresh does,
+   would keep signals and router state across edits.
 2. **Heap is still 2.4× vanilla** (5.3 vs 2.2 MB for 1k rows). The remaining cost is one owner + dispose closure
    per row, one `Computation` per binding (class, label), and three closures per signal. Next: rows without
    reactive bindings should not get an owner; a lighter computation class for leaf DOM bindings (no children,

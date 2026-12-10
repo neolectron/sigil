@@ -1,3 +1,4 @@
+import { css } from "@sigil/design"
 import { Schema } from "effect"
 import { Dialog, Tabs } from "@sigil/kit"
 import { Island } from "@sigil/effect-ui"
@@ -15,6 +16,72 @@ import {
 } from "./kit.ts"
 
 const sections = ["Profile", "Billing", "Danger"]
+
+const styles = {
+  page: css.class({
+    maxWidth: "prose",
+    marginInline: "auto",
+    paddingInline: "lg",
+    paddingBlock: "xl",
+  }),
+  tabList: css.class({
+    display: "flex",
+    gap: "xs",
+    borderBottomWidth: "hairline",
+    borderBottomStyle: "solid",
+    borderBottomColor: "line",
+  }),
+  tab: css.class({
+    background: "transparent",
+    color: "muted",
+    borderWidth: "none",
+    borderBottomWidth: "thick",
+    borderBottomStyle: "solid",
+    borderBottomColor: "transparent",
+    paddingBlock: "sm",
+    paddingInline: "md",
+    cursor: "pointer",
+    "&[aria-selected=true]": {
+      color: "text",
+      fontWeight: "strong",
+      borderBottomColor: "accent",
+    },
+  }),
+  button: css.class({
+    backgroundColor: "control",
+    color: "text",
+    borderWidth: "hairline",
+    borderStyle: "solid",
+    borderColor: "line",
+    borderRadius: "md",
+    paddingBlock: "xs",
+    paddingInline: "md",
+    marginInline: "xs",
+    cursor: "pointer",
+    _hover: { borderColor: "edge" },
+    "&[aria-pressed=true]": { borderColor: "accent" },
+  }),
+  backdrop: css.class({ position: "fixed", inset: 0, background: "scrim" }),
+  content: css.class({
+    position: "fixed",
+    top: "third",
+    left: "half",
+    translate: "centerX",
+    backgroundColor: "panel",
+    paddingBlock: "lg",
+    paddingInline: "xl",
+    borderRadius: "lg",
+    boxShadow: "overlay",
+  }),
+  island: `island ${css.class({
+    borderWidth: "hairline",
+    borderStyle: "dashed",
+    borderColor: "edge",
+    borderRadius: "md",
+    paddingBlock: "sm",
+    paddingInline: "lg",
+  })}`,
+}
 
 const SettingsTabsMessage = UiSchema.TaggedEnum({
   ChangedTabs: { state: TabsState },
@@ -46,12 +113,13 @@ export const SettingsTabs = Html.component({
         sent: (events) => SettingsTabsMessage.SentTabs({ events }),
       })
       const tabs = Tabs.connect(handle)
-      return spread(h.section.class("tabs"), tabs.root()).children(
-        spread(h.div, tabs.list()).children(
+      return spread(h.section, tabs.root()).children(
+        spread(h.div.class(styles.tabList), tabs.list()).children(
           sections.map((section) =>
-            spread(h.button.key(section), tabs.trigger(section)()).children(
-              section,
-            ),
+            spread(
+              h.button.key(section).class(styles.tab),
+              tabs.trigger(section)(),
+            ).children(section),
           ),
         ),
         sections.map((section) =>
@@ -108,24 +176,27 @@ export const DeleteDialog = Html.component({
         sent: (events) => DeleteDialogMessage.SentDialog({ events }),
       })
       const dialog = Dialog.connect(handle)
-      return h.section
-        .class("dialog")
-        .children(
-          spread(h.button, dialog.trigger()).children("Delete account…"),
-          model.deleted &&
-            h.p.attr("role", "status").children("Account deleted."),
-          spread(h.div.class("backdrop"), dialog.backdrop()),
-          spread(h.div.class("content"), dialog.content()).children(
-            spread(h.h2, dialog.title()).children("Delete the account?"),
-            spread(h.p, dialog.description()).children(
-              "Escape, a click outside or Cancel close it.",
-            ),
-            h.button
-              .on("click", DeleteDialogMessage.ClickedDelete())
-              .children("Delete"),
-            spread(h.button, dialog.closeTrigger()).children("Cancel"),
+      return h.section.children(
+        spread(h.button.class(styles.button), dialog.trigger()).children(
+          "Delete account…",
+        ),
+        model.deleted &&
+          h.p.attr("role", "status").children("Account deleted."),
+        spread(h.div.class(styles.backdrop), dialog.backdrop()),
+        spread(h.div.class(styles.content), dialog.content()).children(
+          spread(h.h2, dialog.title()).children("Delete the account?"),
+          spread(h.p, dialog.description()).children(
+            "Escape, a click outside or Cancel close it.",
           ),
-        )
+          h.button
+            .class(styles.button)
+            .on("click", DeleteDialogMessage.ClickedDelete())
+            .children("Delete"),
+          spread(h.button.class(styles.button), dialog.closeTrigger()).children(
+            "Cancel",
+          ),
+        ),
+      )
     },
   })
   .pipe(
@@ -145,9 +216,10 @@ const Tally = Island.make(
     const items = signal<ReadonlyArray<number>>([])
     const total = computed(() => items().reduce((sum, n) => sum + n, 0))
     return sigil.div(
-      { class: "island" },
+      { class: styles.island },
       sigil.button(
         {
+          class: styles.button,
           onClick: () => {
             items.update((list) => [...list, args().step])
             emit(total())
@@ -183,7 +255,7 @@ export const App = Html.component({
     ReportedTotal: ($, { total }) => $.evolve({ total }),
   },
   view: (h, model) =>
-    h.main.children(
+    h.main.class(styles.page).children(
       h.h1("sigil machines and islands in effect/ui"),
       h.h2("Tabs (kit machine, effect/ui markup)"),
       SettingsTabs(h, { props: { id: "settings" } }),
@@ -195,11 +267,13 @@ export const App = Html.component({
         [1, 5, 10].map((step) =>
           h.button
             .key(`step-${step}`)
+            .class(styles.button)
             .attr("aria-pressed", `${model.step === step}`)
             .on("click", AppMessage.ClickedStep({ step }))
             .children(String(step)),
         ),
         h.button
+          .class(styles.button)
           .on("click", AppMessage.ClickedToggleIsland())
           .children(model.island ? "Unmount island" : "Mount island"),
       ),

@@ -3,6 +3,17 @@
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 
+## 2026-12-10 — HttpRouter size corrected, Vite plugin
+
+- **The "169 KB" HttpRouter figure was wrong.** It came from an esbuild build that did not tree-shake Effect's
+  namespace re-exports, and it was repeated in design.md and comparison.md without being checked. Built by
+  Vite, a client-side HttpRouter app is 37.5 kB gzip, the same as a whole sigil routed app (37.2 kB). Lesson:
+  measure sizes with the bundler apps actually use, in a reproducible script (`pnpm size`).
+- **Two tree-shaking settings save 4–9%** on the example apps (`propertyReadSideEffects` and
+  `unknownGlobalSideEffects` off), safe because Effect and sigil do nothing on property or global reads.
+  `@sigil/vite` sets them, with the dedupe and JSX config the examples used to copy.
+- **Dev mode needed nothing**: no dependency re-optimisation reloads, about 500 ms to first render.
+
 ## 2026-12-10 — glossary and guide
 
 - **Three words meant several things.** "context" was the owner tree's values, Effect's services and the

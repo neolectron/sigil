@@ -163,6 +163,13 @@ describe("island binding", () => {
           "clicks 5",
         )
 
+        ;(button as HTMLButtonElement).click()
+        yield* Effect.sleep("10 millis")
+        assert.strictEqual(
+          container.querySelector(".clicks")?.textContent,
+          "clicks 10",
+        )
+
         root.setProps({ show: false, step: 5 })
         yield* Effect.sleep("10 millis")
         assert.isNull(container.querySelector(".island"))

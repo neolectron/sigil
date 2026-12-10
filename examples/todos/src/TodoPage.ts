@@ -1,3 +1,4 @@
+import { css } from "@sigil/design"
 import { component, For, h, Show } from "sigil/dom"
 import { Link, useMatch } from "sigil/router"
 import { computed, signal, useService } from "sigil/signal"
@@ -12,6 +13,106 @@ import { type Todo, Todos } from "./Todos.ts"
 
 const useTodos = () => useService(Todos)
 
+const field = {
+  width: "full",
+  boxSizing: "border-box",
+  paddingBlock: "md",
+  paddingInline: "lg",
+  fontSize: "lead",
+  borderWidth: "none",
+  borderBottomWidth: "hairline",
+  borderBottomStyle: "solid",
+  borderBottomColor: "line",
+  backgroundColor: "panel",
+  color: "text",
+} as const
+
+const plainButton = {
+  borderWidth: "none",
+  background: "transparent",
+  color: "muted",
+  cursor: "pointer",
+} as const
+
+const styles = {
+  app: css.class({
+    maxWidth: "narrow",
+    marginInline: "auto",
+    marginBlock: "2xl",
+    backgroundColor: "panel",
+    boxShadow: "raised",
+  }),
+  title: css.class({
+    textAlign: "center",
+    fontSize: "display",
+    fontWeight: "thin",
+    color: "brand",
+    margin: 0,
+    paddingTop: "lg",
+  }),
+  newTodo: `new-todo ${css.class(field, { paddingInline: "2xl" })}`,
+  edit: `edit ${css.class(field)}`,
+  main: css.class({ position: "relative" }),
+  toggleAll: css.class({
+    position: "absolute",
+    left: "edge",
+    $raw: { top: "-36px" },
+  }),
+  list: `todo-list ${css.class({ listStyle: "none", margin: 0, padding: 0 })}`,
+  item: css.class({
+    borderBottomWidth: "hairline",
+    borderBottomStyle: "solid",
+    borderBottomColor: "line",
+  }),
+  view: css.class({
+    display: "flex",
+    alignItems: "center",
+    gap: "md",
+    paddingBlock: "md",
+    paddingInline: "lg",
+  }),
+  label: css.class({ flex: "fill" }),
+  doneLabel: css.class({
+    flex: "fill",
+    textDecoration: "line-through",
+    color: "muted",
+  }),
+  destroy: css.class(plainButton, {
+    fontSize: "title",
+    color: "brand",
+    _hover: { color: "text" },
+  }),
+  footer: css.class({
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBlock: "sm",
+    paddingInline: "lg",
+    fontSize: "small",
+    color: "muted",
+  }),
+  filters: css.class({
+    display: "flex",
+    gap: "xs",
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+  }),
+  filter: css.class({
+    color: "muted",
+    textDecoration: "none",
+    paddingBlock: "xs",
+    paddingInline: "sm",
+    borderWidth: "hairline",
+    borderStyle: "solid",
+    borderColor: "transparent",
+    borderRadius: "sm",
+    _hover: { borderColor: "line" },
+    "&[aria-current=page]": { borderColor: "brand", color: "text" },
+  }),
+  clear: css.class(plainButton, { _hover: { color: "text" } }),
+}
+
 const visible = (filter: Filter, todo: Todo) =>
   filter === "all" || (filter === "done" ? todo.done : !todo.done)
 
@@ -20,23 +121,26 @@ const TodoItem = component((props: { readonly todo: Todo }) => {
   const editing = signal(false)
   const { todo } = props
   return h.li(
-    {
-      class: () =>
-        [todo.done ? "done" : "", editing() ? "editing" : ""].join(" "),
-    },
+    { class: styles.item },
     Show({
       when: editing,
       fallback: h.div(
-        { class: "view" },
+        { class: styles.view },
         h.input({
           type: "checkbox",
           checked: todo.done,
           onChange: () => todos.toggle(todo.id),
         }),
-        h.label({ onDblclick: () => editing.set(true) }, todo.title),
+        h.label(
+          {
+            class: todo.done ? styles.doneLabel : styles.label,
+            onDblclick: () => editing.set(true),
+          },
+          todo.title,
+        ),
         h.button(
           {
-            class: "destroy",
+            class: styles.destroy,
             "aria-label": `Delete ${todo.title}`,
             onClick: () => todos.remove(todo.id),
           },
@@ -44,7 +148,7 @@ const TodoItem = component((props: { readonly todo: Todo }) => {
         ),
       ),
       children: h.input({
-        class: "edit",
+        class: styles.edit,
         value: todo.title,
         ref: (input) => queueMicrotask(() => input.focus()),
         onKeydown: (event) => {
@@ -62,7 +166,14 @@ const TodoItem = component((props: { readonly todo: Todo }) => {
 })
 
 const FilterLink = (filter: Filter, label: string) =>
-  h.li(Link({ to: todosRoute, search: { filter }, children: label }))
+  h.li(
+    Link({
+      to: todosRoute,
+      search: { filter },
+      class: styles.filter,
+      children: label,
+    }),
+  )
 
 export const TodoPage = component(() => {
   const todos = useTodos()
@@ -73,11 +184,11 @@ export const TodoPage = component(() => {
   )
   const left = computed(() => todos.items().filter((todo) => !todo.done).length)
   return h.section(
-    { class: "todoapp" },
+    { class: styles.app },
     h.header(
-      h.h1("todos"),
+      h.h1({ class: styles.title }, "todos"),
       h.input({
-        class: "new-todo",
+        class: styles.newTodo,
         placeholder: "What needs to be done?",
         autofocus: true,
         onKeydown: (event) => {
@@ -91,16 +202,16 @@ export const TodoPage = component(() => {
       when: () => todos.items().length > 0,
       children: [
         h.section(
-          { class: "main" },
+          { class: styles.main },
           h.input({
-            class: "toggle-all",
+            class: styles.toggleAll,
             type: "checkbox",
             "aria-label": "Mark all as complete",
             checked: () => left() === 0,
             onChange: (event) => todos.toggleAll(event.currentTarget.checked),
           }),
           h.ul(
-            { class: "todo-list" },
+            { class: styles.list },
             For({
               each: shown,
               key: (todo) => todo,
@@ -109,12 +220,12 @@ export const TodoPage = component(() => {
           ),
         ),
         h.footer(
-          { class: "footer" },
+          { class: styles.footer },
           h.span({ class: "todo-count" }, h.strong(left), () =>
             left() === 1 ? " item left" : " items left",
           ),
           h.ul(
-            { class: "filters" },
+            { class: styles.filters },
             FilterLink("all", "All"),
             FilterLink("active", "Active"),
             FilterLink("done", "Done"),
@@ -122,7 +233,7 @@ export const TodoPage = component(() => {
           Show({
             when: () => todos.items().some((todo) => todo.done),
             children: h.button(
-              { class: "clear-completed", onClick: () => todos.clearDone() },
+              { class: styles.clear, onClick: () => todos.clearDone() },
               "Clear completed",
             ),
           }),

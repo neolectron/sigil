@@ -213,8 +213,11 @@ load keeps running to warm the cache, and a navigation that needs the same entry
 ### Why not HttpRouter itself
 
 It runs in the browser (proved in [effect-primitives.md §1](research/effect-primitives.md)), but it picks one
-route per URL (no layouts), returns HTTP responses, costs 169 KB gzip and 31–69 µs per navigation.
-FindMyWay alone is 4.5 KB and ~1 µs per match; `beforeLoad` keeps HttpRouter's middleware shape
+route per URL (no layouts), returns HTTP responses, and costs 31–69 µs per navigation. Size is not the
+reason: tree-shaken by Vite, a client-side HttpRouter app is 37.5 kB gzip, about the same as a whole sigil
+routed app (37.2 kB); the 169 KB first reported was an esbuild build that did not tree-shake Effect
+([performance.md](performance.md#httprouter-size-re-measured)).
+FindMyWay alone is 4.8 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's middleware shape
 (serial, can short-circuit, extends what the next step sees).
 
 ## 5. App wiring
