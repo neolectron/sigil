@@ -1,8 +1,8 @@
 import { it } from "@effect/vitest"
-import { Context, Effect, Schema } from "effect"
+import { Context, Effect, Exit, Schema, Scope } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { expect } from "vitest"
-import { h, renderUnsafe } from "sigil/dom"
+import { component, h, render } from "sigil/dom"
 import { Elements, useMachine } from "sigil/machine"
 
 class Greeting extends Context.Service<Greeting, { readonly text: string }>()(
@@ -32,26 +32,28 @@ const lamp = Machine.make({
     ),
   )
 
+const Lamp = component(() =>
+  Effect.gen(function* () {
+    const handle = yield* useMachine(lamp, {
+      id: "lamp",
+      provide: Context.make(Greeting, { text: "on" }),
+    })
+    return h.button(
+      {
+        id: handle.elements.id("bulb"),
+        onClick: () => handle.send(LampEvent.Switch),
+      },
+      () => handle.state()._tag,
+    )
+  }),
+)
+
 it.live("useMachine ties an actor to its owner and mirrors its state", () =>
   Effect.gen(function* () {
     log.length = 0
     const container = document.createElement("div")
-    const dispose = renderUnsafe(
-      h.div(() => {
-        const handle = useMachine(lamp, {
-          id: "lamp",
-          provide: Context.make(Greeting, { text: "on" }),
-        })
-        return h.button(
-          {
-            id: handle.elements.id("bulb"),
-            onClick: () => handle.send(LampEvent.Switch),
-          },
-          () => handle.state()._tag,
-        )
-      }),
-      container,
-    )
+    const scope = yield* Scope.make()
+    yield* render(h.div(Lamp()), container).pipe(Scope.provide(scope))
     const button = container.querySelector("button")!
     expect(button.textContent).toBe("Off")
 
@@ -60,7 +62,7 @@ it.live("useMachine ties an actor to its owner and mirrors its state", () =>
     expect(button.textContent).toBe("On")
     expect(log).toEqual(["on lamp:bulb"])
 
-    dispose()
+    yield* Scope.close(scope, Exit.void)
     yield* Effect.yieldNow
 
     expect(log).toEqual(["on lamp:bulb", "interrupted"])

@@ -5,6 +5,7 @@ import {
   isView,
   type Only,
   type Props,
+  type ServicesOf,
   type View,
 } from "../render/view.ts"
 
@@ -125,18 +126,24 @@ export type ChildrenOf<K extends keyof Tags> = K extends keyof ContentModel
   ? ContentModel[K]
   : Child
 
+/** One element. Its view needs the services its children need. */
 export interface ElementBuilder<K extends keyof Tags> {
-  (props: HProps<K>, ...children: ReadonlyArray<ChildrenOf<K>>): View<K>
-  (...children: ReadonlyArray<ChildrenOf<K>>): View<K>
+  <const C extends ReadonlyArray<ChildrenOf<K>>>(
+    props: HProps<K>,
+    ...children: C
+  ): View<K, ServicesOf<C[number]>>
+  <const C extends ReadonlyArray<ChildrenOf<K>>>(
+    ...children: C
+  ): View<K, ServicesOf<C[number]>>
 }
 
 export type H = { readonly [K in keyof Tags]: ElementBuilder<K> } & {
   /** Any tag, untyped: custom elements and tags the map does not know. */
-  readonly el: (
+  readonly el: <const C extends ReadonlyArray<Child>>(
     tag: string,
     props?: Props,
-    ...children: ReadonlyArray<Child>
-  ) => View
+    ...children: C
+  ) => View<string, ServicesOf<C[number]>>
 }
 
 const isProps = (u: unknown): u is Props =>

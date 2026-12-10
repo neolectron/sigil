@@ -72,11 +72,12 @@ const connect = (
   root: () => ({ ...parts.root, "data-state": timer.state()._tag }),
 ```
 
-`useMachine` spawns an actor under the current owner with the owner's services and its own `Elements`,
-mirrors its state into a signal, and stops it when the owner is disposed. `bind` spreads part props:
+`useMachine` is an Effect yielded in a component body. It spawns an actor with the component's services and its
+own `Elements`, mirrors its state into a signal, and stops it when the component is removed. The machine's
+other services become the component's, so `render` requires them. `bind` spreads part props:
 
 ```ts snippets/machines.test.ts
-const api = connect(useMachine(timer, { name: "timer" }))
+const api = connect(yield * useMachine(timer, { name: "timer" }))
 return h.div({ bind: api.root }, h.button({ bind: api.toggle }, "toggle"))
 ```
 
@@ -87,7 +88,7 @@ options service, and `setup(input)`, which every renderer's `useMachine` takes:
 
 ```ts
 const dialog = Dialog.setup({ autoCloseMs: 10_000 })
-const api = Dialog.connect(useMachine(Dialog.machine, dialog), dialog)
+const api = Dialog.connect(yield * useMachine(Dialog.machine, dialog), dialog)
 ```
 
 A controlled prop is an event: send `Dialog.follow(open)` when your `open` prop changes. The same `connect`

@@ -1,18 +1,19 @@
 import { Dialog, Tabs } from "@sigil/kit"
 import { useMachine } from "sigil/machine"
 import { signal } from "sigil/signal"
+import { Effect } from "effect"
 import { styles } from "../styles.ts"
 
 const sections = ["profile", "danger"] as const
 
-export default function SettingsPage() {
+export default Effect.fnUntraced(function* () {
   const tabs = Tabs.connect(
-    useMachine(Tabs.machine, Tabs.setup({ values: sections })),
+    yield* useMachine(Tabs.machine, Tabs.setup({ values: sections })),
   )
   const deleted = signal(false)
   const deleteDialog = Dialog.setup({ autoCloseMs: 10_000 })
   const dialog = Dialog.connect(
-    useMachine(Dialog.machine, deleteDialog),
+    yield* useMachine(Dialog.machine, deleteDialog),
     deleteDialog,
   )
   return (
@@ -60,4 +61,4 @@ export default function SettingsPage() {
       </div>
     </section>
   )
-}
+})

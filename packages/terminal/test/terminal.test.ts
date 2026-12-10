@@ -12,7 +12,7 @@ import {
 } from "@sigil/terminal"
 import { useMachine } from "sigil/machine"
 import { component } from "sigil/render"
-import { fork, signal } from "sigil/signal"
+import { signal } from "sigil/signal"
 import { renderTreeUnsafe } from "sigil/tree"
 
 const fakeStdin = () => {
@@ -135,25 +135,29 @@ describe("reactivity", () => {
 describe("kit machines in the terminal", () => {
   const panels = ["One", "Two", "Three"]
   const App = component(
-    (props: { readonly keys: Stream.Stream<{ readonly key: string }> }) => {
-      const tabs = useMachine(Tabs.machine, Tabs.setup({ values: panels }))
-      const api = Tabs.connect(tabs)
-      fork(
-        Stream.runForEach(props.keys, ({ key }) =>
-          Effect.sync(() => {
-            if (key === "ArrowRight")
-              tabs.send(Tabs.TabsEvent.Move({ by: "next" }))
-            if (key === "ArrowLeft")
-              tabs.send(Tabs.TabsEvent.Move({ by: "previous" }))
-          }),
-        ),
-      )
-      return t.box(
-        ...panels.map((panel) =>
-          t.box({ bind: api.content(panel) }, t.text(`panel ${panel}`)),
-        ),
-      )
-    },
+    (props: { readonly keys: Stream.Stream<{ readonly key: string }> }) =>
+      Effect.gen(function* () {
+        const tabs = yield* useMachine(
+          Tabs.machine,
+          Tabs.setup({ values: panels }),
+        )
+        const api = Tabs.connect(tabs)
+        yield* Effect.forkScoped(
+          Stream.runForEach(props.keys, ({ key }) =>
+            Effect.sync(() => {
+              if (key === "ArrowRight")
+                tabs.send(Tabs.TabsEvent.Move({ by: "next" }))
+              if (key === "ArrowLeft")
+                tabs.send(Tabs.TabsEvent.Move({ by: "previous" }))
+            }),
+          ),
+        )
+        return t.box(
+          ...panels.map((panel) =>
+            t.box({ bind: api.content(panel) }, t.text(`panel ${panel}`)),
+          ),
+        )
+      }),
   )
 
   it.live("switches the visible panel on simulated arrow keys", () =>

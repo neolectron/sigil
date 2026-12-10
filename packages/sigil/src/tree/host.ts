@@ -1,8 +1,12 @@
+import { Context, Effect, type Scope } from "effect"
+import { makeRuntime } from "../render/scoped.ts"
+import type { Runtime } from "../signal/services.ts"
 import {
   type Child,
   type Host,
   type HostNode,
   mountUnsafe,
+  type ServicesOf,
 } from "../render/view.ts"
 
 /**
@@ -123,23 +127,59 @@ const insertOne = (
   else parent.children.splice(index, 0, child)
 }
 
-/** Renders into a tree root; returns the root and dispose. */
-export const renderTreeUnsafe = (
+/**
+ * Renders into a tree root outside Effect; returns the root and dispose. Only
+ * for views that need no services, unless a `runtime` (`makeRuntime`) runs
+ * their component bodies.
+ */
+export function renderTreeUnsafe<C extends Child>(
+  child: C &
+    ([Exclude<ServicesOf<C>, Scope.Scope>] extends [never]
+      ? unknown
+      : {
+          readonly "needs `renderTree` (a scoped Effect) to provide": Exclude<
+            ServicesOf<C>,
+            Scope.Scope
+          >
+        }),
+  options?: { readonly onChange?: () => void },
+): { readonly root: TreeFragment; readonly dispose: () => void }
+/** With a `runtime` (`makeRuntime`) that already holds the view's services. */
+export function renderTreeUnsafe(
   child: Child,
-  options: {
-    readonly onChange?: () => void
-    readonly services?: Parameters<typeof mountUnsafe>[3]
-  } = {},
-): { readonly root: TreeFragment; readonly dispose: () => void } => {
+  options: { readonly onChange?: () => void; readonly runtime: Runtime },
+): { readonly root: TreeFragment; readonly dispose: () => void }
+export function renderTreeUnsafe(
+  child: Child,
+  options: { readonly onChange?: () => void; readonly runtime?: Runtime } = {},
+): { readonly root: TreeFragment; readonly dispose: () => void } {
   const root = makeRoot()
   const dispose = mountUnsafe(
     treeHost(options.onChange),
     child,
     n(root),
-    options.services,
+    options.runtime ?? makeRuntime(Context.empty()),
   )
   return { root, dispose }
 }
+
+/** Renders into a tree root for the lifetime of the Scope; requires the view's services. */
+export const renderTree = <C extends Child>(
+  child: C,
+  options: { readonly onChange?: () => void } = {},
+): Effect.Effect<TreeFragment, never, Scope.Scope | ServicesOf<C>> =>
+  Effect.gen(function* () {
+    const runtime = makeRuntime(yield* Effect.context<never>())
+    const root = makeRoot()
+    const dispose = mountUnsafe(
+      treeHost(options.onChange),
+      child,
+      n(root),
+      runtime,
+    )
+    yield* Effect.addFinalizer(() => Effect.sync(dispose))
+    return root
+  })
 
 const escape = (s: string) =>
   s
@@ -185,18 +225,14 @@ export const toHtml = (node: TreeNode): string => {
 }
 
 /** Renders a view once to an HTML string and disposes it: the simplest SSR. */
-export const renderToString = (
-  child: Child,
-  services?: Parameters<typeof mountUnsafe>[3],
-): string => {
-  const { root, dispose } = renderTreeUnsafe(
-    child,
-    services === undefined ? {} : { services },
-  )
-  const html = toHtml(root)
-  dispose()
-  return html
-}
+export const renderToString = <C extends Child>(
+  child: C,
+): Effect.Effect<string, never, Exclude<ServicesOf<C>, Scope.Scope>> =>
+  Effect.scoped(Effect.map(renderTree(child), toHtml)) as Effect.Effect<
+    string,
+    never,
+    Exclude<ServicesOf<C>, Scope.Scope>
+  >
 
 /** The text content of a subtree, like `Node.textContent`. */
 export const textOf = (node: TreeNode): string =>

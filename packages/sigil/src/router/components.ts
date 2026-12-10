@@ -1,3 +1,4 @@
+import type { Scope } from "effect"
 import {
   type Accessor,
   computed,
@@ -14,15 +15,18 @@ import {
   element,
   nodes,
   type Props,
+  type ServiceFreeChild,
+  type ServicesOf,
+  type View,
   view,
 } from "../render/view.ts"
+import { RuntimeKey } from "../signal/services.ts"
 import type { Location } from "./history.ts"
 import {
   type AnyRoute,
   type AnyTypedRoute,
-  type ContextOf,
-  type DataOf,
   type HrefArgs,
+  type MatchHandle,
   type ParamsOf,
   printHref,
   type SearchOf,
@@ -63,7 +67,7 @@ const nearest = <
 
 /** Draws one match: its component, or its pending / error / not-found state. */
 const renderMatch =
-  (router: Router, match: Match, depth: number): Child =>
+  (router: Router, match: Match, depth: number): ServiceFreeChild =>
   () => {
     const status = match.status()
     return view(() => {
@@ -87,14 +91,20 @@ const renderMatch =
           )
         }
         return nodes(() => {
-          const Component = match.component()
-          return Component === undefined ? Outlet() : untrack(Component)
+          const page = match.component()
+          return page === undefined
+            ? Outlet()
+            : untrack(() =>
+                component(
+                  page as (handle: MatchHandle<AnyTypedRoute>) => Child,
+                )(handleOf(router, match)),
+              )
         })
       })
     })
   }
 
-const MatchAt = (router: Router, depth: number): Child => {
+const MatchAt = (router: Router, depth: number): ServiceFreeChild => {
   const match = computed(() => router.matches()[depth])
   const unmatched = computed(
     () =>
@@ -118,24 +128,30 @@ const MatchAt = (router: Router, depth: number): Child => {
 }
 
 /** Renders the child match of the route that renders it. */
-export const Outlet = component((): Child =>
-  MatchAt(routerFor("Outlet"), inject(DepthKey)),
+export const Outlet: () => View<string, Scope.Scope> = component(
+  (): ServiceFreeChild => MatchAt(routerFor("Outlet"), inject(DepthKey)),
 )
 
-/** Makes `router` available to Links and `useMatch` outside the RouterView, such as in portals. */
-export const RouterProvider = (props: {
+/** Makes `router` available to Links and `usePending` outside the RouterView, such as in portals. */
+export const RouterProvider = <C extends Child>(props: {
   readonly router: Router
-  readonly children: Child
-}): Child =>
-  view(() => {
+  readonly children: C
+}): View<string, ServicesOf<C>> =>
+  view<string, ServicesOf<C>>(() => {
     provide(RouterKey, props.router)
     return nodes(props.children)
   })
 
-/** The root of a routed app: provides the router and keeps the document title in sync. */
-export const RouterView = (props: { readonly router: Router }): Child =>
+/**
+ * The root of a routed app: provides the router, runs pages with the services
+ * `Router.make` was given, and keeps the document title in sync.
+ */
+export const RouterView = (props: {
+  readonly router: Router
+}): View<string, never> =>
   view(() => {
     provide(RouterKey, props.router)
+    provide(RuntimeKey, props.router.runtime)
     provide(DepthKey, 0)
     watch(() => {
       const titles = props.router
@@ -148,51 +164,27 @@ export const RouterView = (props: { readonly router: Router }): Child =>
     return nodes(MatchAt(props.router, 0))
   })
 
-export interface MatchHandle<T extends AnyTypedRoute> {
-  readonly data: Accessor<DataOf<T>>
-  readonly params: ParamsOf<T>
-  readonly search: Accessor<SearchOf<T>>
-  readonly context: Accessor<ContextOf<T>>
-  /** Navigates to the same route with new search params, keeping the rest. */
-  readonly setSearch: (
-    update: (search: SearchOf<T>) => Partial<SearchOf<T>>,
-    options?: { readonly replace?: boolean },
-  ) => void
-}
-
-/**
- * The typed data of `route`, from inside its component or any descendant.
- * A match keeps its identity while its id is the same, so these accessors stay
- * valid while the component is mounted.
- */
-export const useMatch = <T extends AnyTypedRoute>(route: T): MatchHandle<T> => {
-  const router = routerFor("useMatch")
-  const match = untrack(() => router.matches().find((m) => m.route === route))
-  if (match === undefined)
-    throw new Error(
-      `useMatch(${route.fullPath}): that route is not matched at "${untrack(router.location).pathname}". Call useMatch(route) only in the component of that route or of a route below it; elsewhere read useRouter().matches(), or pass the data down as a prop`,
+/** The page argument for `match`: its typed data, kept by identity while the page is mounted. */
+const handleOf = (
+  router: Router,
+  match: Match,
+): MatchHandle<AnyTypedRoute> => ({
+  data: () => match.data(),
+  params: match.params,
+  search: () => match.search(),
+  context: () => match.context(),
+  setSearch: (update, options) => {
+    const search = { ...match.search.peek(), ...update(match.search.peek()) }
+    router.navigate(
+      printHref(match.route, { params: match.params, search }),
+      options,
     )
-  return {
-    data: () => match.data() as DataOf<T>,
-    params: match.params as ParamsOf<T>,
-    search: () => match.search() as SearchOf<T>,
-    context: () => match.context() as ContextOf<T>,
-    setSearch: (update, options) => {
-      const search = {
-        ...match.search.peek(),
-        ...update(match.search.peek() as SearchOf<T>),
-      }
-      router.navigate(
-        printHref(route, { params: match.params, search }),
-        options,
-      )
-    },
-  }
-}
+  },
+})
 
 export type LinkProps<T extends AnyTypedRoute> = {
   readonly to: T
-  readonly children?: Child
+  readonly children?: ServiceFreeChild
   readonly class?: string
   readonly preload?: "intent" | false
 } & ([] extends HrefArgs<ParamsOf<T>, SearchOf<T>>
@@ -219,8 +211,10 @@ const isActive = (
  * on hover and focus after `preloadDelay` (cancelled if the pointer leaves),
  * and marks itself `data-status="active"` / `aria-current="page"`.
  */
-export const Link: <T extends AnyTypedRoute>(props: LinkProps<T>) => Child =
-  component(<T extends AnyTypedRoute>(props: LinkProps<T>): Child => {
+export const Link: <T extends AnyTypedRoute>(
+  props: LinkProps<T>,
+) => View<"a", never> = component(
+  <T extends AnyTypedRoute>(props: LinkProps<T>): View<"a", never> => {
     const router = routerFor("Link")
     const { to, params, search, hash, preload, children, ...rest } =
       props as LinkProps<T> & {
@@ -256,7 +250,8 @@ export const Link: <T extends AnyTypedRoute>(props: LinkProps<T>) => Child =
       onMouseLeave: () => router.cancelPreload(href),
       children,
     })
-  })
+  },
+)
 
 /** A thin bar while a navigation loads, for the layout. */
 export const usePending = (): Accessor<boolean> =>

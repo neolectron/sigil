@@ -67,7 +67,8 @@ all three. `onChange` does `Queue.offerUnsafe` on a sliding queue of size 1, and
 takes from it and repaints, so any number of synchronous mutations cost one repaint per scheduler tick.
 Repaints rewrite only lines that changed (`ESC[row;1H … ESC[K`), and `resize` forces a full one.
 `readKeys(stdin)` is a `Stream.callback` of `{ key, ctrl }` named like `KeyboardEvent.key`; views
-consume it with `fork(Stream.runForEach(keys, …))`, so the subscription dies with the owner. The program
+consume it with `yield* Effect.forkScoped(Stream.runForEach(keys, …))` in a component body, so the
+subscription dies with the component. The program
 quits by ending its own run of the stream (`Stream.takeUntil(q)`), which closes the scope.
 `stdout`/`stdin` are small structural interfaces, so tests pass a recorder and a fake emitter.
 

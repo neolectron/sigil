@@ -2,7 +2,7 @@ import { Effect, Layer } from "effect"
 import { render } from "sigil/dom"
 import { History, Router, RouterView } from "sigil/router"
 import { Notes } from "./Notes.ts"
-import { rootRoute } from "./routes.tsx"
+import { pages, rootRoute } from "./routes.tsx"
 import { Session } from "./Session.ts"
 
 /**
@@ -12,10 +12,8 @@ import { Session } from "./Session.ts"
  */
 const App = Layer.effectDiscard(
   Effect.gen(function* () {
-    const services = yield* Effect.context<Notes | Session>()
     const history = History.browser()
-    const router = Router.make({ root: rootRoute, history, services })
-    yield* Effect.addFinalizer(() => Effect.sync(() => router.dispose()))
+    const router = yield* Router.make({ root: rootRoute, history, pages })
     yield* render(
       <RouterView router={router} />,
       document.getElementById("app")!,

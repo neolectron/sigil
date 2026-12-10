@@ -15,11 +15,10 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { BrowserHost, Html } from "effect/ui/html"
 import { createContext, createElement, useContext } from "react"
-import { h, render, renderUnsafe } from "sigil/dom"
-import { Link } from "sigil/router"
-import { useService } from "sigil/signal"
+import { component, h, render, renderUnsafe } from "sigil/dom"
+import { Link, Route } from "sigil/router"
 import { AppRoute } from "./router.effectui.ts"
-import { itemRoute } from "./router.sigil.ts"
+import { homeRoute, itemRoute } from "./router.sigil.ts"
 
 declare const eh: Html.H<"Clicked">
 declare const el: HTMLElement
@@ -65,10 +64,14 @@ export const probes = () => {
 class Notes extends Context.Service<Notes, { readonly count: number }>()(
   "Notes",
 ) {}
-const NotesCount = () => h.p(String(useService(Notes).count))
+const NotesCount = component(() =>
+  Notes.use((notes) => Effect.succeed(h.p(String(notes.count)))),
+)
 export const mountSigil = () => {
-  renderUnsafe(NotesCount(), el) // sigil: compiles, fails when the view is built
-  Effect.runFork(Effect.scoped(render(NotesCount(), el))) // sigil: compiles too
+  // @ts-expect-error sigil: `renderUnsafe` cannot provide `Notes`
+  renderUnsafe(NotesCount(), el)
+  // @ts-expect-error sigil: `render` requires `Notes`
+  Effect.runFork(Effect.scoped(render(NotesCount(), el)))
 }
 
 class LoadCount extends Command.Service<LoadCount>()("LoadCount", {
@@ -133,6 +136,15 @@ export const routeProbes = () => {
   AppRoute.Item.href({ params: { id: 1 }, search: { tab: 1 } })
   // @ts-expect-error TanStack: `tab` is a string (from `validateSearch`)
   linkOptions({ to: "/items/$id", params: { id: 1 }, search: { tab: 1 } })
+
+  // Route data read outside its route: a page only receives its own match.
+  Route.page(itemRoute, (match) => h.h1(() => match.data().title)) // sigil: `data` is typed
+  // @ts-expect-error sigil: the home route has no data with a `title`
+  Route.page(homeRoute, (match) => h.h1(() => match.data().title))
+  const ItemTitle = (match: Route.MatchHandle<typeof itemRoute>) =>
+    h.h1(() => match.data().title)
+  // @ts-expect-error sigil: a page of the item route cannot be given the home route's match
+  Route.page(homeRoute, ItemTitle)
 
   // A route that does not exist.
   // @ts-expect-error TanStack: no route `/nope`

@@ -56,9 +56,9 @@ export const noteRoute = Route.make(notesRoute, {
 | Path                         | What                                                                         |
 | ---------------------------- | ---------------------------------------------------------------------------- |
 | `packages/sigil/src/signal`  | signal graph, owners, context; `resource`, `action`, `fork` (Effect ↔ owner) |
-| `packages/sigil/src/dom`     | JSX runtime, regions, `For`, `Show`, `bind`, `render`, `useMachine`          |
-| `packages/sigil/src/machine` | statechart interpreter, state Scopes, `anatomy`                              |
-| `packages/sigil/src/router`  | `Route`, `Router`, `History`, `Link`, `Outlet`, `useMatch`                   |
+| `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)         |
+| `packages/sigil/src/machine` | `useMachine` for effect-machine actors, `Handle`, `Elements`, `anatomy`      |
+| `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                 |
 | `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                        |
 | `packages/design/src`        | the examples' yumcss preset, `css`, the Vite plugin and the terminal backend |
 | `examples/notes`             | the demo app                                                                 |

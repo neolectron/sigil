@@ -1,12 +1,10 @@
 import { Effect, Schema } from "effect"
-import type { Child } from "sigil/dom"
-import { Outlet, Route } from "sigil/router"
-import { TodoPage } from "./TodoPage.ts"
+import { Route } from "sigil/router"
 
 export const Filter = Schema.Literals(["all", "active", "done"])
 export type Filter = typeof Filter.Type
 
-export const rootRoute = Route.root({ component: () => Outlet() })
+export const rootRoute = Route.root()
 
 /** The filter lives in the URL: `/?filter=done`. `all` is the default, so it is left out. */
 export const todosRoute = Route.make(rootRoute, {
@@ -16,6 +14,5 @@ export const todosRoute = Route.make(rootRoute, {
       Schema.withDecodingDefaultKey(Effect.succeed("all" as const)),
     ),
   },
-  component: (): Child => TodoPage(),
   meta: () => ({ title: "sigil todos" }),
 })

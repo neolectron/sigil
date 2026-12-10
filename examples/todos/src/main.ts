@@ -1,19 +1,18 @@
 import { Effect, Layer } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import { render } from "sigil/dom"
-import { History, Router, RouterView } from "sigil/router"
-import { rootRoute } from "./routes.ts"
+import { History, Route, Router, RouterView } from "sigil/router"
+import { rootRoute, todosRoute } from "./routes.ts"
+import { TodoPage } from "./TodoPage.ts"
 import { Todos } from "./Todos.ts"
 
 const App = Layer.effectDiscard(
   Effect.gen(function* () {
-    const services = yield* Effect.context<Todos>()
-    const router = Router.make({
+    const router = yield* Router.make({
       root: rootRoute,
       history: History.browser(),
-      services,
+      pages: [Route.page(todosRoute, TodoPage)],
     })
-    yield* Effect.addFinalizer(() => Effect.sync(() => router.dispose()))
     yield* render(RouterView({ router }), document.getElementById("app")!)
   }),
 ).pipe(

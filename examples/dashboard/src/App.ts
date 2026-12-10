@@ -3,18 +3,9 @@ import { Effect } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { component, For, h, Show } from "sigil/dom"
 import { useMachine } from "sigil/machine"
-import {
-  fork,
-  onCleanup,
-  resource,
-  signal,
-  watch,
-  useService,
-} from "sigil/signal"
+import { onCleanup, resource, signal } from "sigil/signal"
 import { ConnectionEvent, connection } from "./connection.ts"
 import { Market, type Quote } from "./Market.ts"
-
-const useMarket = () => useService(Market)
 
 const cell = {
   textAlign: "left",
@@ -124,154 +115,156 @@ const QuoteRow = (quote: Quote) =>
     ),
   )
 
-const Feed = component(() => {
-  const market = useMarket()
-  const feed = useMachine(connection, { name: "feed" })
-  const status = () => feed.state()._tag
-  const writes = signal(0)
-  return h.section(
-    { class: styles.card },
-    h.header(
-      { class: styles.cardHeader },
-      h.h2({ class: styles.cardTitle }, "Feed"),
-      h.span({ class: () => badges[status()] }, () => {
-        const state = feed.state()
-        return "attempt" in state
-          ? `${state._tag} (attempt ${state.attempt})`
-          : state._tag
-      }),
-    ),
-    h.div(
-      { class: styles.actions },
-      Show({
-        when: () => feed.matches("Offline", "Retrying"),
-        children: h.button(
-          {
-            class: styles.button,
-            onClick: () => feed.send(ConnectionEvent.Connect),
-          },
-          "Connect",
-        ),
-      }),
-      Show({
-        when: () => feed.matches("Live"),
-        children: h.button(
-          {
-            class: styles.button,
-            onClick: () => feed.send(ConnectionEvent.Pause),
-          },
-          "Pause",
-        ),
-      }),
-      Show({
-        when: () => feed.matches("Paused"),
-        children: h.button(
-          {
-            class: styles.button,
-            onClick: () => feed.send(ConnectionEvent.Resume),
-          },
-          "Resume",
-        ),
-      }),
-      Show({
-        when: () => !feed.matches("Offline"),
-        children: h.button(
-          {
-            class: styles.button,
-            onClick: () => feed.send(ConnectionEvent.Disconnect),
-          },
-          "Disconnect",
-        ),
-      }),
-    ),
-    h.table(
-      {
-        class: styles.table,
-        ref: (table) => {
-          const observer = new MutationObserver((records) =>
-            writes.update((n) => n + records.length),
-          )
-          observer.observe(table, {
-            subtree: true,
-            characterData: true,
-            childList: true,
-            attributes: true,
-          })
-          onCleanup(() => observer.disconnect())
-        },
-      },
-      h.thead(
-        h.tr(
-          h.th({ class: styles.cell }, "Symbol"),
-          h.th({ class: styles.num }, "Price"),
-          h.th({ class: styles.num }, "Change"),
-        ),
+const Feed = component(() =>
+  Effect.gen(function* () {
+    const market = yield* Market
+    const feed = yield* useMachine(connection, { name: "feed" })
+    const status = () => feed.state()._tag
+    const writes = signal(0)
+    return h.section(
+      { class: styles.card },
+      h.header(
+        { class: styles.cardHeader },
+        h.h2({ class: styles.cardTitle }, "Feed"),
+        h.span({ class: () => badges[status()] }, () => {
+          const state = feed.state()
+          return "attempt" in state
+            ? `${state._tag} (attempt ${state.attempt})`
+            : state._tag
+        }),
       ),
-      h.tbody(For({ each: () => market.quotes, children: QuoteRow })),
-    ),
-    h.p(
-      { class: styles.muted },
-      () =>
-        `${market.ticks()} ticks · ${writes()} DOM mutations (text and class only)`,
-    ),
-  )
-})
+      h.div(
+        { class: styles.actions },
+        Show({
+          when: () => feed.matches("Offline", "Retrying"),
+          children: h.button(
+            {
+              class: styles.button,
+              onClick: () => feed.send(ConnectionEvent.Connect),
+            },
+            "Connect",
+          ),
+        }),
+        Show({
+          when: () => feed.matches("Live"),
+          children: h.button(
+            {
+              class: styles.button,
+              onClick: () => feed.send(ConnectionEvent.Pause),
+            },
+            "Pause",
+          ),
+        }),
+        Show({
+          when: () => feed.matches("Paused"),
+          children: h.button(
+            {
+              class: styles.button,
+              onClick: () => feed.send(ConnectionEvent.Resume),
+            },
+            "Resume",
+          ),
+        }),
+        Show({
+          when: () => !feed.matches("Offline"),
+          children: h.button(
+            {
+              class: styles.button,
+              onClick: () => feed.send(ConnectionEvent.Disconnect),
+            },
+            "Disconnect",
+          ),
+        }),
+      ),
+      h.table(
+        {
+          class: styles.table,
+          ref: (table) => {
+            const observer = new MutationObserver((records) =>
+              writes.update((n) => n + records.length),
+            )
+            observer.observe(table, {
+              subtree: true,
+              characterData: true,
+              childList: true,
+              attributes: true,
+            })
+            onCleanup(() => observer.disconnect())
+          },
+        },
+        h.thead(
+          h.tr(
+            h.th({ class: styles.cell }, "Symbol"),
+            h.th({ class: styles.num }, "Price"),
+            h.th({ class: styles.num }, "Change"),
+          ),
+        ),
+        h.tbody(For({ each: () => market.quotes, children: QuoteRow })),
+      ),
+      h.p(
+        { class: styles.muted },
+        () =>
+          `${market.ticks()} ticks · ${writes()} DOM mutations (text and class only)`,
+      ),
+    )
+  }),
+)
 
 /**
- * Type-ahead: the query is debounced by a fiber forked in a watcher, so the
- * next keystroke reruns the watcher and interrupts the pending sleep, and `resource` interrupts a superseded search. The counter
+ * Type-ahead: the query is debounced by a `resource` keyed on the input, so
+ * the next keystroke interrupts the pending sleep, and a second `resource`
+ * interrupts a superseded search. The counter
  * shows how many searches were cancelled instead of racing.
  */
-const Search = component(() => {
-  const market = useMarket()
-  const input = signal("")
-  const query = signal("")
-  const cancelled = signal(0)
-  watch(() => {
-    const value = input()
-    fork(
+const Search = component(() =>
+  Effect.gen(function* () {
+    const market = yield* Market
+    const input = signal("")
+    const query = signal("")
+    const cancelled = signal(0)
+    yield* resource(input, (value) =>
       Effect.sleep(200).pipe(
         Effect.andThen(Effect.sync(() => query.set(value))),
       ),
     )
-  })
-  const results = resource(query, (q) =>
-    market
-      .search(q)
-      .pipe(
-        Effect.onInterrupt(() =>
-          Effect.sync(() => cancelled.update((n) => n + 1)),
+    const results = yield* resource(query, (q) =>
+      market
+        .search(q)
+        .pipe(
+          Effect.onInterrupt(() =>
+            Effect.sync(() => cancelled.update((n) => n + 1)),
+          ),
         ),
+    )
+    return h.section(
+      { class: styles.card },
+      h.header(
+        { class: styles.cardHeader },
+        h.h2({ class: styles.cardTitle }, "Search symbols"),
       ),
-  )
-  return h.section(
-    { class: styles.card },
-    h.header(
-      { class: styles.cardHeader },
-      h.h2({ class: styles.cardTitle }, "Search symbols"),
-    ),
-    h.input({
-      class: styles.search,
-      placeholder: "Type fast…",
-      value: input,
-      onInput: (event) => input.set(event.currentTarget.value),
-    }),
-    h.p({ class: styles.muted }, () => {
-      const result = results()
-      return `${result.waiting ? "searching… " : ""}${cancelled()} superseded searches interrupted`
-    }),
-    h.ul({ class: styles.results }, () =>
-      AsyncResult.match(results(), {
-        onInitial: () => h.li({ class: styles.muted }, "…"),
-        onFailure: () => h.li("failed"),
-        onSuccess: ({ value }) =>
-          value.length === 0
-            ? h.li({ class: styles.muted }, "no match")
-            : value.map((symbol) => h.li(symbol)),
+      h.input({
+        class: styles.search,
+        placeholder: "Type fast…",
+        value: input,
+        onInput: (event) => input.set(event.currentTarget.value),
       }),
-    ),
-  )
-})
+      h.p({ class: styles.muted }, () => {
+        const result = results()
+        return `${result.waiting ? "searching… " : ""}${cancelled()} superseded searches interrupted`
+      }),
+      h.ul({ class: styles.results }, () =>
+        AsyncResult.match(results(), {
+          onInitial: () => h.li({ class: styles.muted }, "…"),
+          onFailure: () => h.li("failed"),
+          onSuccess: ({ value }) =>
+            value.length === 0
+              ? h.li({ class: styles.muted }, "no match")
+              : value.map((symbol) => h.li(symbol)),
+        }),
+      ),
+    )
+  }),
+)
 
 export const App = component(() =>
   h.main(

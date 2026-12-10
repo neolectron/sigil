@@ -3,7 +3,7 @@
  * counter, in the same shapes as granularity.effectui.ts. Every component
  * body and every bound accessor bumps `runs[name]`.
  */
-import { component, For, h, renderUnsafe } from "sigil/dom"
+import { component, For, h, renderUnsafe, type View } from "sigil/dom"
 import { type Accessor, type Signal, signal } from "sigil/signal"
 
 export const runs: Record<string, number> = {}
@@ -86,7 +86,7 @@ const TextsPage = component(() =>
   h.div(Array.from({ length: 10_000 }, (_, i) => h.span(signal(`t${i}`)))),
 )
 
-export const pages: Record<string, () => Parameters<typeof renderUnsafe>[0]> = {
+export const pages: Record<string, () => View<"div">> = {
   nested: NestedPage,
   lifted: LiftedPage,
   "lifted-lazy": LiftedPage,

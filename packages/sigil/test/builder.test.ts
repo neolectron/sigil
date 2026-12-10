@@ -1,3 +1,4 @@
+import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { component, For, h, renderUnsafe, type View } from "sigil/dom"
 import { signal } from "sigil/signal"
@@ -49,11 +50,13 @@ describe("h builder", () => {
 
 describe("tree host", () => {
   it("renders the same views to HTML on a server", () => {
-    const html = renderToString(
-      h.ul(
-        { class: "list" },
-        Item({ label: "a <b>" }),
-        h.li({ hidden: true }, "x"),
+    const html = Effect.runSync(
+      renderToString(
+        h.ul(
+          { class: "list" },
+          Item({ label: "a <b>" }),
+          h.li({ hidden: true }, "x"),
+        ),
       ),
     )
     expect(html).toBe(

@@ -3,6 +3,20 @@
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 
+## 2026-12-11 — missing services and foreign route data are type errors
+
+- **Views carry their services.** `View<Tag, R>`: a component body may be an Effect (`yield* Notes`), and its
+  services flow up through `h` children to `render`/`mount`, which require them. The old hooks that read
+  services at runtime are gone; `resource`, `action`, `fromStream`, `useMachine` and `sse` are Effects yielded in a body.
+- **Pages receive their own match.** `Route.page(route, (match) => …)` replaces `component:` and the hook that
+  looked a route up at runtime, so
+  a page cannot read another route's data. `Router.make({ pages })` is an Effect that requires every page's and
+  loader's services; a route that loads data without a page at or below it throws at startup, so no loader
+  escapes the check.
+- **JSX cannot carry requirements**, so JSX accepts only service-free components: read services in the page or
+  component body and pass values down.
+- The "read once" mistake (`h.p(count())` instead of `h.p(count)`) is still silent: it is a valid static child.
+
 ## 2026-12-10 — four-way comparison, DX study
 
 - **Measured against Solid 2 and TanStack Router + React too** ([comparison.md](comparison.md)). Solid wins

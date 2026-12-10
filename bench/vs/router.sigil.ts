@@ -5,32 +5,30 @@
  * router.react.ts and router.solid.tsx. `bench.loads` counts data fetches.
  */
 import { Effect, Schema } from "effect"
-import { type Child, h, renderUnsafe } from "sigil/dom"
+import { h, render } from "sigil/dom"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 
 const bench = globalThis as { loads?: number; loaderDelay?: number }
 
 export const rootRoute = Route.root({
-  component: (): Child =>
-    h.div(
-      h.nav(
-        Link({ to: homeRoute, children: "Home" }),
-        Link({
-          to: itemRoute,
-          params: { id: 42 },
-          search: { tab: "details" },
-          children: "Item 42",
-        }),
-      ),
-      h.main(Outlet()),
-    ),
   pendingComponent: () => h.p({ id: "pending" }, "Loading…"),
 })
 
-export const homeRoute = Route.make(rootRoute, {
-  path: "/",
-  component: () => h.h1("Home"),
-})
+const layout = () =>
+  h.div(
+    h.nav(
+      Link({ to: homeRoute, children: "Home" }),
+      Link({
+        to: itemRoute,
+        params: { id: 42 },
+        search: { tab: "details" },
+        children: "Item 42",
+      }),
+    ),
+    h.main(Outlet()),
+  )
+
+export const homeRoute = Route.make(rootRoute, { path: "/" })
 
 export const itemRoute = Route.make(rootRoute, {
   path: "items/:id",
@@ -45,8 +43,20 @@ export const itemRoute = Route.make(rootRoute, {
       bench.loads = (bench.loads ?? 0) + 1
       return Effect.sleep(bench.loaderDelay ?? 0)
     }).pipe(Effect.as({ title: `Item ${params.id}` })),
-  component: Route.lazy(() => import("./item.sigil.ts")),
 })
 
-const router = Router.make({ root: rootRoute, history: History.browser() })
-renderUnsafe(RouterView({ router }), document.getElementById("app")!)
+Effect.gen(function* () {
+  const router = yield* Router.make({
+    root: rootRoute,
+    history: History.browser(),
+    pages: [
+      Route.page(rootRoute, layout),
+      Route.page(homeRoute, () => h.h1("Home")),
+      Route.page(
+        itemRoute,
+        Route.lazy(() => import("./item.sigil.ts")),
+      ),
+    ],
+  })
+  yield* render(RouterView({ router }), document.getElementById("app")!)
+}).pipe(Effect.scoped, Effect.runFork)

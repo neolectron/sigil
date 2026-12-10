@@ -1,15 +1,16 @@
 import { Effect } from "effect"
-import { useMatch, useRouter } from "sigil/router"
+import { type Route, useRouter } from "sigil/router"
 import { action, signal } from "sigil/signal"
 import { Session } from "../Session.ts"
 import { loginRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
-export default function LoginPage() {
-  const match = useMatch(loginRoute)
+export default Effect.fnUntraced(function* (
+  match: Route.MatchHandle<typeof loginRoute>,
+) {
   const router = useRouter()
   const name = signal("ada")
-  const signIn = action(() =>
+  const signIn = yield* action(() =>
     Effect.gen(function* () {
       const session = yield* Session
       yield* session.signIn(name.peek())
@@ -29,4 +30,4 @@ export default function LoginPage() {
       </button>
     </section>
   )
-}
+})

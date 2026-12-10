@@ -1,11 +1,23 @@
-import { Cause, Clock, Context, Effect, Exit, Fiber, Option } from "effect"
+import {
+  Cause,
+  Clock,
+  type Context,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+  type Scope,
+} from "effect"
+import { makeRuntime } from "../render/scoped.ts"
+import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
 import { batch, type Accessor, type Signal, signal } from "../signal/core.ts"
 import type { History, HistoryAction, Location } from "./history.ts"
 import {
   type AnyRoute,
-  type Component,
   type Lazy,
+  type Page,
+  type AnyPageComponent,
   NotFound,
   parseSearchValue,
   Redirect,
@@ -59,7 +71,7 @@ export interface Match {
   readonly data: Signal<unknown>
   readonly status: Signal<MatchStatus>
   readonly error: Signal<unknown>
-  readonly component: Signal<Component | undefined>
+  readonly component: Signal<AnyPageComponent | undefined>
 }
 
 interface CacheEntry {
@@ -90,6 +102,8 @@ export interface Router {
   readonly defaults: Defaults
   /** Succeeds once the current navigation has committed. */
   readonly settled: Effect.Effect<void>
+  /** Runs page bodies with the services `Router.make` was given. */
+  readonly runtime: Runtime
   readonly dispose: () => void
 }
 
@@ -124,22 +138,74 @@ const rawSearch = (search: string): Record<string, unknown> => {
   return out
 }
 
-const resolveComponent = (component: Component | Lazy | undefined) =>
+const resolveComponent = (
+  component: AnyPageComponent | Lazy<AnyPageComponent> | undefined,
+) =>
   component === undefined || typeof component === "function"
     ? Effect.succeed(component)
     : Effect.promise(() => component.load())
 
-export interface RouterOptions<R> {
+export interface RouterOptions<Pages> {
   readonly root: AnyRoute
   readonly history: History
+  /** One page per route that renders something; a route without one renders its children. */
+  readonly pages: Pages
   readonly context?: Record<string, unknown>
-  readonly services?: Context.Context<R>
   readonly defaults?: Partial<Defaults>
 }
 
-export const make = <R = never>(options: RouterOptions<R>): Router => {
+/** The services the pages and their routes' loaders need. */
+export type PagesServices<Pages extends ReadonlyArray<Page<unknown>>> =
+  Pages[number] extends infer P ? (P extends Page<infer R> ? R : never) : never
+
+/**
+ * The router of an app. Requires the services of every page and loader, so a
+ * missing one is a type error where the app is assembled. It is disposed
+ * when the Scope closes.
+ */
+export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
+  options: RouterOptions<Pages>,
+): Effect.Effect<
+  Router,
+  never,
+  Exclude<PagesServices<Pages>, Scope.Scope> | Scope.Scope
+> =>
+  Effect.acquireRelease(
+    Effect.map(Effect.context<never>(), (services) =>
+      makeWith(options, services),
+    ),
+    (router) => Effect.sync(router.dispose),
+  )
+
+const covered = (
+  route: AnyRoute,
+  pages: ReadonlyMap<AnyRoute, unknown>,
+): boolean =>
+  pages.has(route) || route.children.some((child) => covered(child, pages))
+
+const checkPages = (
+  route: AnyRoute,
+  pages: ReadonlyMap<AnyRoute, unknown>,
+): void => {
+  const loads =
+    route.options.loader !== undefined || route.options.beforeLoad !== undefined
+  if (loads && !covered(route, pages))
+    throw new Error(
+      `Router.make: route "${route.fullPath}" loads data but neither it nor a route below it has a page, so the services of its loader are not checked. Add Route.page(route, (match) => ...) to pages`,
+    )
+  for (const child of route.children) checkPages(child, pages)
+}
+
+const makeWith = (
+  options: RouterOptions<ReadonlyArray<Page<unknown>>>,
+  services: Context.Context<never>,
+): Router => {
+  const pages = new Map(
+    options.pages.map((page) => [page.route, page.component]),
+  )
+  checkPages(options.root, pages)
+  type R = never
   const config: Defaults = { ...defaults, ...options.defaults }
-  const services = (options.services ?? Context.empty()) as Context.Context<R>
   const run = Effect.runForkWith(services)
   const matcher = FindMyWay.make<AnyRoute>({
     ignoreTrailingSlash: true,
@@ -210,7 +276,7 @@ export const make = <R = never>(options: RouterOptions<R>): Router => {
     data: signal<unknown>(undefined),
     status: signal<MatchStatus>("pending"),
     error: signal<unknown>(undefined),
-    component: signal<Component | undefined>(undefined),
+    component: signal<AnyPageComponent | undefined>(undefined),
   })
 
   const optionOf = <
@@ -347,7 +413,7 @@ export const make = <R = never>(options: RouterOptions<R>): Router => {
         readonly _tag: "Loaded"
         readonly data: unknown
         readonly revalidate: Effect.Effect<unknown, unknown> | undefined
-        readonly component: Component | undefined
+        readonly component: AnyPageComponent | undefined
       }
     | {
         readonly _tag: "Failed"
@@ -399,7 +465,7 @@ export const make = <R = never>(options: RouterOptions<R>): Router => {
       match: Match,
       i: number,
     ): Effect.Effect<Outcome, Redirect> => {
-      const component = resolveComponent(match.route.options.component)
+      const component = resolveComponent(pages.get(match.route))
       if (
         !force &&
         previous.get(match.id) === match &&
@@ -595,7 +661,7 @@ export const make = <R = never>(options: RouterOptions<R>): Router => {
               },
               true,
             ),
-            resolveComponent(route.options.component),
+            resolveComponent(pages.get(route)),
           ]),
         { concurrency: "unbounded", discard: true },
       )
@@ -649,6 +715,7 @@ export const make = <R = never>(options: RouterOptions<R>): Router => {
         })
         return meta === undefined ? [] : [meta]
       }),
+    runtime: makeRuntime(services),
     settled: Effect.callback<void>((resume) => {
       if (current === undefined && !pending.peek()) resume(Effect.void)
       else settledWaiters.push(() => resume(Effect.void))

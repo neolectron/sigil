@@ -13,7 +13,6 @@ import { Sse } from "effect/encoding"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { type Accessor, onCleanup, signal } from "../signal/core.ts"
-import { services } from "../signal/effect.ts"
 
 /**
  * Server-sent events, decoded with a Schema, as an Effect Stream or a signal.
@@ -123,34 +122,39 @@ export const events = <A, R>(
 
 /**
  * The latest event of `url` as a signal, for the lifetime of the current
- * owner. `Initial` (waiting) until the first event, then `Success` with the
- * latest data; a decode error ends the stream as a `Failure`. The owner's
- * services must include an `HttpClient`.
+ * component; yield it in a component body, which then needs an `HttpClient`.
+ * `Initial` (waiting) until the first event, then `Success` with the latest
+ * data; a decode error ends the stream as a `Failure`.
  */
 export const sse = <A, R>(
   url: string,
   schema: Schema.ConstraintDecoder<A, R>,
   options?: EventsOptions,
-): Accessor<AsyncResult.AsyncResult<A, Schema.SchemaError>> => {
-  const value = signal<AsyncResult.AsyncResult<A, Schema.SchemaError>>(
-    AsyncResult.initial(true),
-  )
-  const fiber = Effect.runForkWith(services<HttpClient.HttpClient | R>())(
-    Stream.runForEach(events(url, schema, options), (event) =>
-      Effect.sync(() => value.set(AsyncResult.success(event.data))),
-    ),
-  )
-  fiber.addObserver((exit) => {
-    if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-      value.set(
-        AsyncResult.failureWithPrevious(exit.cause, {
-          previous: Option.some(value.peek()),
-        }),
-      )
-    }
+): Effect.Effect<
+  Accessor<AsyncResult.AsyncResult<A, Schema.SchemaError>>,
+  never,
+  HttpClient.HttpClient | R
+> =>
+  Effect.map(Effect.context<HttpClient.HttpClient | R>(), (context) => {
+    const value = signal<AsyncResult.AsyncResult<A, Schema.SchemaError>>(
+      AsyncResult.initial(true),
+    )
+    const fiber = Effect.runForkWith(context)(
+      Stream.runForEach(events(url, schema, options), (event) =>
+        Effect.sync(() => value.set(AsyncResult.success(event.data))),
+      ),
+    )
+    fiber.addObserver((exit) => {
+      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+        value.set(
+          AsyncResult.failureWithPrevious(exit.cause, {
+            previous: Option.some(value.peek()),
+          }),
+        )
+      }
+    })
+    onCleanup(() => {
+      Effect.runFork(Fiber.interrupt(fiber))
+    })
+    return value as Accessor<AsyncResult.AsyncResult<A, Schema.SchemaError>>
   })
-  onCleanup(() => {
-    Effect.runFork(Fiber.interrupt(fiber))
-  })
-  return value
-}

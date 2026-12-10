@@ -12,13 +12,13 @@ page and on guide snippets that no longer match the code.
   **elements**.
 - **"Service" means only an Effect service** (`Context.Service`). A running machine is an **actor**.
 - **`Unsafe` suffix**: the function runs outside Effect and returns a `dispose` you must call
-  (`renderUnsafe`, `mountUnsafe`, `renderTreeUnsafe`). The name without the suffix is a scoped Effect that
-  disposes itself when its Scope closes (`render`, `mount`). This is Effect's own convention
-  (`Scope.makeUnsafe`).
-- **`use` prefix**: reads from the current owner, or ties something to its lifetime (`useService`, `useMatch`,
-  `useRouter`, `usePending`, `useMachine`). It only works while a view is being built.
+  (`renderUnsafe`, `mountUnsafe`, `renderTreeUnsafe`); it accepts only views that need no service. The name
+  without the suffix is a scoped Effect that requires the view's services and disposes it when its Scope
+  closes (`render`, `mount`, `renderTree`). This is Effect's own convention (`Scope.makeUnsafe`).
+- **`use` prefix**: reads from the current owner, or ties something to its lifetime (`useRouter`, `usePending`,
+  `useMachine`). It only works while a view is being built.
 - **"render" vs "mount"**: `mount` takes a host; `render` is mount with a specific host (`render` for the DOM,
-  `renderTreeUnsafe` and `renderToString` for the tree, `renderTerminal` for the terminal).
+  `renderTree` and `renderToString` for the tree, `renderTerminal` for the terminal).
 
 ## Reactivity — `sigil/signal`
 
@@ -37,14 +37,13 @@ page and on guide snippets that no longer match the code.
 
 ## Effect — `sigil/signal`
 
-| Term            | Meaning                                                                                                                           | Code                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| **services**    | The Effect `Context` that fibers started under an owner run with. Given once, at `render`/`mount`.                                | `services()`, `ServicesKey` |
-| **useService**  | One service, from code that is not an Effect (a view, a handler).                                                                 | `useService(Notes)`         |
-| **fork**        | Runs an Effect, interrupted when its owner reruns or is disposed.                                                                 | `fork(effect)`              |
-| **resource**    | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`. | `resource(key, load)`       |
-| **action**      | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                   | `action(fn)`                |
-| **AsyncResult** | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                               | `effect/reactivity`         |
+| Term               | Meaning                                                                                                                           | Code                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **services**       | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.      | `View<Tag, R>`, `ServicesOf<C>`                   |
+| **component body** | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal.         | `component(() => Effect.gen(function* () { … }))` |
+| **resource**       | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`. | `yield* resource(key, load)`                      |
+| **action**         | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                   | `yield* action(fn)`                               |
+| **AsyncResult**    | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                               | `effect/reactivity`                               |
 
 ## Server-sent events — `sigil/sse`
 
@@ -54,20 +53,21 @@ page and on guide snippets that no longer match the code.
 
 ## Views — `sigil/render`, `sigil/dom`
 
-| Term               | Meaning                                                                                                  | Code                                                                 |
-| ------------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| **view**           | A lazily built piece of UI. It knows nothing about the host; `View<T>` carries its root tag.             | `View<"li">`                                                         |
-| **child**          | Anything a view can contain: views, text, accessors of children, arrays of children.                     | `Child`                                                              |
-| **content model**  | Which children an element accepts: `ul` only `li`, `input` none. Checked by the builder, not by JSX.     | `ChildrenOf<"ul">`, `Only<"li">`                                     |
-| **builder**        | The default syntax: one typed function per HTML element.                                                 | `h.ul(h.li("a"))`                                                    |
-| **element**        | One host element with props and children, without a typed tag.                                           | `element(tag, props, children)`                                      |
-| **component**      | A function run when its view is built, under the inserting owner. Keeps the root tag of what it returns. | `component((props) => …)`                                            |
-| **Show / For**     | A conditional branch; a keyed list whose rows keep their nodes and owner.                                | `Show({ when, children, fallback })`, `For({ each, key, children })` |
-| **bind**           | A prop that spreads reactive part props onto an element.                                                 | `h.button({ bind: api.trigger })`                                    |
-| **ref**            | A prop that receives the host node.                                                                      | `ref: (el) => …`                                                     |
-| **host**           | What builds and updates real nodes: the DOM, an in-memory tree, a terminal. Eleven operations.           | `Host`, `HostNode`, `domHost`, `treeHost`                            |
-| **mount / render** | Attach a view to a host container (see the naming rules above).                                          | `mount`, `mountUnsafe`, `render`, `renderUnsafe`                     |
-| **JSX**            | Optional syntax producing the same views. Cannot type children.                                          | `@sigil/jsx`                                                         |
+| Term                   | Meaning                                                                                                                              | Code                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| **view**               | A lazily built piece of UI. It knows nothing about the host; `View<T, R>` carries its root tag and the services its components need. | `View<"li">`, `View<"div", Notes>`                                   |
+| **child**              | Anything a view can contain: views, text, accessors of children, arrays of children.                                                 | `Child`                                                              |
+| **content model**      | Which children an element accepts: `ul` only `li`, `input` none. Checked by the builder, not by JSX.                                 | `ChildrenOf<"ul">`, `Only<"li">`                                     |
+| **builder**            | The default syntax: one typed function per HTML element.                                                                             | `h.ul(h.li("a"))`                                                    |
+| **element**            | One host element with props and children, without a typed tag.                                                                       | `element(tag, props, children)`                                      |
+| **component**          | A function run when its view is built, under the inserting owner. Keeps the root tag of what it returns.                             | `component((props) => …)`                                            |
+| **Show / For**         | A conditional branch; a keyed list whose rows keep their nodes and owner.                                                            | `Show({ when, children, fallback })`, `For({ each, key, children })` |
+| **bind**               | A prop that spreads reactive part props onto an element.                                                                             | `h.button({ bind: api.trigger })`                                    |
+| **ref**                | A prop that receives the host node.                                                                                                  | `ref: (el) => …`                                                     |
+| **host**               | What builds and updates real nodes: the DOM, an in-memory tree, a terminal. Eleven operations.                                       | `Host`, `HostNode`, `domHost`, `treeHost`                            |
+| **mount / render**     | Attach a view to a host container (see the naming rules above).                                                                      | `mount`, `mountUnsafe`, `render`, `renderUnsafe`                     |
+| **service-free child** | A child whose views need no service (an Effect body's `Scope` is fine). JSX children, fallbacks and islands are this.                | `ServiceFreeChild`                                                   |
+| **JSX**                | Optional syntax producing the same views. Cannot type children, and accepts only service-free components.                            | `@sigil/jsx`                                                         |
 
 ## Machines — `effect-machine`, `sigil/machine`, `@sigil/kit`
 
@@ -83,7 +83,7 @@ module. `sigil/machine` only adds the renderer side.
 | **actor**                      | A running machine.                                                                                                         | `Machine.spawn`, `ActorRef`, `actor.client` (synchronous `send`, `getSnapshot`, `subscribe`) |
 | **simulate**                   | Runs events through transitions only, for tests.                                                                           | `simulate(machine, events)`                                                                  |
 | **elements**                   | The Effect service holding stable DOM ids and lookup for one actor's parts.                                                | `Elements`, `makeElements`, `elements.id("trigger")`, `.get("content")`                      |
-| **handle**                     | The renderer-neutral face of an actor that `connect` reads; each renderer makes its `state()` reactive its own way.        | `Handle`, `useMachine`                                                                       |
+| **handle**                     | The renderer-neutral face of an actor that `connect` reads; each renderer makes its `state()` reactive its own way.        | `Handle`, `yield* useMachine(machine)`                                                       |
 | **setup**                      | A kit component's `{ name, input, provide }` for any renderer's `useMachine`: the machine's input and its options service. | `Dialog.setup({ … })`, `Tabs.setup({ … })`                                                   |
 | **options service**            | A kit component's per-instance configuration, read by its machine as a service.                                            | `DialogOptions`, `TabsOptions`                                                               |
 | **controlled prop**            | A prop the parent owns; the renderer sends the matching event when it changes.                                             | `Dialog.follow(open)`                                                                        |
@@ -102,8 +102,9 @@ module. `sigil/machine` only adds the renderer side.
 | **loader**                     | An Effect that loads a route's data; all loaders of a navigation run in parallel.                                                                     | `loader: (args) => …`                                 |
 | **loaderDeps**                 | The search fields a loader depends on; they are part of the match id.                                                                                 | `loaderDeps: ({ search }) => …`                       |
 | **match**                      | One route of the current branch with its params, search, data and status. Kept while its **match id** (route, own params, loaderDeps) stays the same. | `Match`                                               |
-| **match handle**               | Typed accessors on a match, for a route's component and its descendants.                                                                              | `useMatch(route)` → `MatchHandle`                     |
-| **router**                     | Runs navigations: matching, beforeLoad, loaders, cache, pending UI.                                                                                   | `Router.make({ root, history, context, services })`   |
+| **page**                       | What a route renders: a function of its match handle, or a lazily loaded one. A route with no page renders its children.                              | `Route.page(route, (match) => …)`, `Route.lazy`       |
+| **match handle**               | The typed accessors of one match that its page receives: `data`, `params`, `search`, `context`, `setSearch`. Pass it down as a prop.                  | `MatchHandle<typeof route>`                           |
+| **router**                     | Runs navigations: matching, beforeLoad, loaders, cache, pending UI. Requires the services of every page and loader.                                   | `yield* Router.make({ root, history, pages })`        |
 | **history**                    | Where the URL lives: the browser or memory.                                                                                                           | `History.browser()`, `History.memory(url)`            |
 | **preload**                    | Loading a route before navigating; on hover/focus after 50 ms by default.                                                                             | `router.preload(href)`, `Link`                        |
 | **pending**                    | A navigation still loading; the old page stays until `pendingMs`, then the pending component shows.                                                   | `router.pending`, `usePending()`                      |
@@ -133,19 +134,22 @@ module. `sigil/machine` only adds the renderer side.
 
 `check-docs.mjs` rejects these outside `docs/research/` (research describes other products in their own words).
 
-| Retired                                                     | Use                                                 |
-| ----------------------------------------------------------- | --------------------------------------------------- |
-| `renderSync`                                                | `renderUnsafe`                                      |
-| `startSync`, `startUnsafe`, `Machine.start` (sigil)         | `useMachine`, or effect-machine's `Machine.spawn`   |
-| `mountScoped`                                               | `mount` (Effect)                                    |
-| `renderTree`                                                | `renderTreeUnsafe`                                  |
-| `root(` from `sigil/signal`                                 | `owner(`                                            |
-| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `injectionKey`, `InjectionKey`, `provide`, `inject` |
-| `MachineScope`, a machine's `scope`, `Machine.Elements`     | `Elements`, `elements`                              |
-| `Machine.Service`, `Machine.Actor`, a machine's `service`   | effect-machine `ActorRef`, `handle.actor`           |
-| `Machine.Handle`, `Machine.anatomy`                         | `Handle`, `anatomy` from `sigil/machine`            |
-| `sync:`, `reconcile:`, `setProps`                           | a controlled prop sends an event                    |
-| `Machine.transition`                                        | `simulate`                                          |
-| `Ctx`, `TransitionCtx`, `StateArgs`, `TransitionArgs`       | effect-machine handler contexts                     |
-| `RouteApi`                                                  | `MatchHandle`                                       |
-| `data-scope`                                                | `data-component`                                    |
+| Retired                                                     | Use                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------ |
+| `renderSync`                                                | `renderUnsafe`                                               |
+| `startSync`, `startUnsafe`, `Machine.start` (sigil)         | `useMachine`, or effect-machine's `Machine.spawn`            |
+| `mountScoped`                                               | `mount` (Effect)                                             |
+| `root(` from `sigil/signal`                                 | `owner(`                                                     |
+| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `injectionKey`, `InjectionKey`, `provide`, `inject`          |
+| `MachineScope`, a machine's `scope`, `Machine.Elements`     | `Elements`, `elements`                                       |
+| `Machine.Service`, `Machine.Actor`, a machine's `service`   | effect-machine `ActorRef`, `handle.actor`                    |
+| `Machine.Handle`, `Machine.anatomy`                         | `Handle`, `anatomy` from `sigil/machine`                     |
+| `sync:`, `reconcile:`, `setProps`                           | a controlled prop sends an event                             |
+| `Machine.transition`                                        | `simulate`                                                   |
+| `Ctx`, `TransitionCtx`, `StateArgs`, `TransitionArgs`       | effect-machine handler contexts                              |
+| `RouteApi`                                                  | `MatchHandle`                                                |
+| `data-scope`                                                | `data-component`                                             |
+| `useService(Tag)`                                           | `yield* Tag` in a component body                             |
+| `useMatch(route)`                                           | the match a page receives: `Route.page(route, (match) => …)` |
+| `fork(effect)` (sigil)                                      | `yield* Effect.forkScoped(effect)` in a component body       |
+| `services()`, `ServicesKey`                                 | the services in a view's type, `View<Tag, R>`                |

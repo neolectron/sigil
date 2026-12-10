@@ -1,20 +1,10 @@
 import { it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { expect } from "vitest"
-import { type Child, h, render } from "sigil/dom"
-import {
-  History,
-  Link,
-  Outlet,
-  Route,
-  Router,
-  RouterView,
-  useMatch,
-} from "sigil/router"
+import { h, render } from "sigil/dom"
+import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 
 const rootRoute = Route.root<{ readonly user: string | undefined }>({
-  component: (): Child =>
-    h.div(h.nav(Link({ to: postsRoute, children: "Posts" })), Outlet()),
   notFoundComponent: () => h.p("Not found"),
 })
 
@@ -26,13 +16,6 @@ const postsRoute = Route.make(rootRoute, {
   loaderDeps: ({ search }) => ({ page: search.page }),
   loader: ({ deps }) =>
     Effect.succeed([`post ${deps.page}a`, `post ${deps.page}b`]),
-  component: (): Child => {
-    const match = useMatch(postsRoute)
-    return h.section(
-      h.p(() => match.data().join(", ")),
-      Outlet(),
-    )
-  },
 })
 
 const postRoute = Route.make(postsRoute, {
@@ -43,23 +26,34 @@ const postRoute = Route.make(postsRoute, {
       ? Effect.fail(Route.redirect(loginRoute.href()))
       : Effect.succeed({ reader: context.user }),
   loader: ({ params }) => Effect.succeed({ title: `Post ${params.id}` }),
-  component: (): Child => {
-    const match = useMatch(postRoute)
-    return h.h1(
-      () => `${match.data().title}, read by ${match.context().reader}`,
-    )
-  },
 })
 
-const loginRoute = Route.make(rootRoute, {
-  path: "login",
-  component: () => h.p("Sign in"),
-})
+const loginRoute = Route.make(rootRoute, { path: "login" })
+
+const pages = [
+  Route.page(rootRoute, () =>
+    h.div(h.nav(Link({ to: postsRoute, children: "Posts" })), Outlet()),
+  ),
+  Route.page(postsRoute, (match) =>
+    h.section(
+      h.p(() => match.data().join(", ")),
+      Outlet(),
+    ),
+  ),
+  Route.page(postRoute, (match) =>
+    h.h1(() => `${match.data().title}, read by ${match.context().reader}`),
+  ),
+  Route.page(loginRoute, () => h.p("Sign in")),
+]
 
 const app = Effect.fnUntraced(function* (url: string, user?: string) {
   const history = History.memory(url)
-  const router = Router.make({ root: rootRoute, history, context: { user } })
-  yield* Effect.addFinalizer(() => Effect.sync(() => router.dispose()))
+  const router = yield* Router.make({
+    root: rootRoute,
+    history,
+    pages,
+    context: { user },
+  })
   const container = document.createElement("div")
   yield* render(RouterView({ router }), container)
   yield* router.settled

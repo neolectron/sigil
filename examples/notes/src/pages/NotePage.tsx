@@ -1,8 +1,7 @@
-import { useMatch } from "sigil/router"
+import type { Route } from "sigil/router"
 import { noteRoute } from "../routes.tsx"
 
-export default function NotePage() {
-  const note = useMatch(noteRoute)
+export default function NotePage(note: Route.MatchHandle<typeof noteRoute>) {
   return (
     <div>
       <h1>{() => note.data().title}</h1>

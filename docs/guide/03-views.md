@@ -32,9 +32,14 @@ h.ul(h.div("c"))
 h.input({ type: "text" }, "d")
 ```
 
-A **component** runs when its view is built, under the owner that inserts it, so it can inject values and start
-machines. It keeps the tag of what it returns, so `Item` fits in a `ul`. A component without props is called
-with no argument: `Outlet()`.
+A **component** runs when its view is built, under the owner that inserts it, so it can inject values. It keeps
+the tag of what it returns, so `Item` fits in a `ul`. A component without props is called with no argument:
+`Outlet()`.
+
+A view's type is `View<Tag, R>`: `R` is the Effect services its components need. A component whose body is an
+Effect (see [Effects](02-effects.md)) adds the services it yields; `h` and `For` collect those of their
+children, and `render` requires them all. JSX has one element type, so JSX children must need no service:
+build a component that needs one with `h`, or give it the service as a prop.
 
 ## Show and For
 

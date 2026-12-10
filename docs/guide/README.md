@@ -5,10 +5,10 @@ Short pages, one concept each. Every code block is copied from a test in [`snipp
 follow the [glossary](../glossary.md).
 
 1. [Signals](01-signals.md): signal, computed, watch, owner, selector, provide / inject
-2. [Effects](02-effects.md): services, fork, resource, action
+2. [Effects](02-effects.md): component bodies as Effects, services, resource, action
 3. [Views](03-views.md): the `h` builder, typed children, component, Show, For
 4. [Hosts](04-hosts.md): one view, any host
 5. [Machines](05-machines.md): states, state effects, actors, handles, connect, bind
-6. [Router](06-router.md): route tree, params and search, beforeLoad, loader, Outlet
+6. [Router](06-router.md): route tree, pages, params and search, beforeLoad, loader, Outlet
 7. [Adapters](07-adapters.md): JSX, React, effect/ui, terminal
 8. [Styling](08-styling.md): typed styles with yumcss, reactive classes, the same tokens in a terminal

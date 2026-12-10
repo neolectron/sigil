@@ -1,7 +1,8 @@
 import { css } from "@sigil/design"
 import { component, For, h, Show } from "sigil/dom"
-import { Link, useMatch } from "sigil/router"
-import { computed, signal, useService } from "sigil/signal"
+import { Effect } from "effect"
+import { Link, type Route } from "sigil/router"
+import { computed, signal } from "sigil/signal"
 import { type Filter, todosRoute } from "./routes.ts"
 import { type Todo, Todos } from "./Todos.ts"
 
@@ -10,8 +11,6 @@ import { type Todo, Todos } from "./Todos.ts"
  * builder checks it), every binding updates one node, and the filter is a
  * typed search param.
  */
-
-const useTodos = () => useService(Todos)
 
 const field = {
   width: "full",
@@ -116,54 +115,56 @@ const styles = {
 const visible = (filter: Filter, todo: Todo) =>
   filter === "all" || (filter === "done" ? todo.done : !todo.done)
 
-const TodoItem = component((props: { readonly todo: Todo }) => {
-  const todos = useTodos()
-  const editing = signal(false)
-  const { todo } = props
-  return h.li(
-    { class: styles.item },
-    Show({
-      when: editing,
-      fallback: h.div(
-        { class: styles.view },
-        h.input({
-          type: "checkbox",
-          checked: todo.done,
-          onChange: () => todos.toggle(todo.id),
+const TodoItem = component(
+  (props: { readonly todos: Todos["Service"]; readonly todo: Todo }) => {
+    const { todos } = props
+    const editing = signal(false)
+    const { todo } = props
+    return h.li(
+      { class: styles.item },
+      Show({
+        when: editing,
+        fallback: h.div(
+          { class: styles.view },
+          h.input({
+            type: "checkbox",
+            checked: todo.done,
+            onChange: () => todos.toggle(todo.id),
+          }),
+          h.label(
+            {
+              class: todo.done ? styles.doneLabel : styles.label,
+              onDblclick: () => editing.set(true),
+            },
+            todo.title,
+          ),
+          h.button(
+            {
+              class: styles.destroy,
+              "aria-label": `Delete ${todo.title}`,
+              onClick: () => todos.remove(todo.id),
+            },
+            "×",
+          ),
+        ),
+        children: h.input({
+          class: styles.edit,
+          value: todo.title,
+          ref: (input) => queueMicrotask(() => input.focus()),
+          onKeydown: (event) => {
+            if (event.key === "Escape") editing.set(false)
+            if (event.key === "Enter") event.currentTarget.blur()
+          },
+          onBlur: (event) => {
+            if (!editing.peek()) return
+            editing.set(false)
+            todos.rename(todo.id, event.currentTarget.value)
+          },
         }),
-        h.label(
-          {
-            class: todo.done ? styles.doneLabel : styles.label,
-            onDblclick: () => editing.set(true),
-          },
-          todo.title,
-        ),
-        h.button(
-          {
-            class: styles.destroy,
-            "aria-label": `Delete ${todo.title}`,
-            onClick: () => todos.remove(todo.id),
-          },
-          "×",
-        ),
-      ),
-      children: h.input({
-        class: styles.edit,
-        value: todo.title,
-        ref: (input) => queueMicrotask(() => input.focus()),
-        onKeydown: (event) => {
-          if (event.key === "Escape") editing.set(false)
-          if (event.key === "Enter") event.currentTarget.blur()
-        },
-        onBlur: (event) => {
-          if (!editing.peek()) return
-          editing.set(false)
-          todos.rename(todo.id, event.currentTarget.value)
-        },
       }),
-    }),
-  )
-})
+    )
+  },
+)
 
 const FilterLink = (filter: Filter, label: string) =>
   h.li(
@@ -175,9 +176,10 @@ const FilterLink = (filter: Filter, label: string) =>
     }),
   )
 
-export const TodoPage = component(() => {
-  const todos = useTodos()
-  const match = useMatch(todosRoute)
+export const TodoPage = Effect.fnUntraced(function* (
+  match: Route.MatchHandle<typeof todosRoute>,
+) {
+  const todos = yield* Todos
   const filter = () => match.search().filter
   const shown = computed(() =>
     todos.items().filter((todo) => visible(filter(), todo)),
@@ -215,7 +217,7 @@ export const TodoPage = component(() => {
             For({
               each: shown,
               key: (todo) => todo,
-              children: (todo) => TodoItem({ todo }),
+              children: (todo) => TodoItem({ todos, todo }),
             }),
           ),
         ),

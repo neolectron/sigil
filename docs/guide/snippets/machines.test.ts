@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Event, Machine, simulate, State } from "effect-machine"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
-import { h, renderUnsafe } from "sigil/dom"
+import { component, h, renderUnsafe } from "sigil/dom"
 import {
   anatomy,
   Elements,
@@ -79,10 +79,15 @@ const connect = (
 it("connect turns a handle into part props; bind spreads them", () => {
   const container = document.createElement("div")
   renderUnsafe(
-    h.div(() => {
-      const api = connect(useMachine(timer, { name: "timer" }))
-      return h.div({ bind: api.root }, h.button({ bind: api.toggle }, "toggle"))
-    }),
+    component(() =>
+      Effect.gen(function* () {
+        const api = connect(yield* useMachine(timer, { name: "timer" }))
+        return h.div(
+          { bind: api.root },
+          h.button({ bind: api.toggle }, "toggle"),
+        )
+      }),
+    )(),
     container,
   )
   const button = container.querySelector("button")!

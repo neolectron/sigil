@@ -1,14 +1,15 @@
-import type { Context } from "effect"
+import type { Effect, Scope } from "effect"
 import {
   type Accessor,
   computed,
+  inject,
   onCleanup,
   provide,
   owner,
   untrack,
   watch,
 } from "../signal/core.ts"
-import { ServicesKey } from "../signal/services.ts"
+import { type Runtime, RuntimeKey } from "../signal/services.ts"
 
 /**
  * The renderer port. Views are descriptions that do not know their host: a
@@ -66,11 +67,13 @@ const ViewTypeId: unique symbol = Symbol.for("sigil/View")
 
 /**
  * A lazily built piece of UI. `T` is the tag of its root element, which lets
- * a view API type children: a list accepts only `View<"li">`. Views built by
- * fragments, components without a declared tag and regions are `View<string>`.
+ * a view API type children: a list accepts only `View<"li">`. `R` is the
+ * Effect services its components need: `render` requires them, so a missing
+ * service is a type error. Views built by fragments, components without a
+ * declared tag and regions are `View<string>`.
  */
-export interface View<out T extends string = string> {
-  readonly [ViewTypeId]: { readonly tag: T }
+export interface View<out T extends string = string, out R = never> {
+  readonly [ViewTypeId]: { readonly tag: T; readonly services: () => R }
   readonly build: () => ReadonlyArray<HostNode>
 }
 
@@ -84,14 +87,41 @@ export type Content<V> =
   | ReadonlyArray<Content<V>>
 
 /** Any child: views, text, and their reactive or list forms. */
-export type Child = Content<View | string | number | true>
+export type Child = Content<View<string, unknown> | string | number | true>
 
 /** Children restricted to views whose root element is one of `T`. */
-export type Only<T extends string> = Content<View<T>>
+export type Only<T extends string> = Content<View<T, unknown>>
 
-export const view = <T extends string = string>(
+/**
+ * A child that needs no services. Components with Effect bodies (`Scope`)
+ * are allowed: they run with the services of whatever renders them. JSX
+ * children, route fallbacks and islands are this.
+ */
+export type ServiceFreeChild = Content<
+  View<string, Scope.Scope> | string | number | true
+>
+
+/**
+ * The services every view in `C` needs, through accessors and lists. The
+ * search stops 8 levels deep, which only the recursive `Content` type itself
+ * reaches (its views were counted on the way down).
+ */
+export type ServicesOf<
+  C,
+  Depth extends ReadonlyArray<0> = [],
+> = Depth["length"] extends 8
+  ? never
+  : C extends View<string, infer R>
+    ? R
+    : C extends () => infer X
+      ? ServicesOf<X, [...Depth, 0]>
+      : C extends ReadonlyArray<infer X>
+        ? ServicesOf<X, [...Depth, 0]>
+        : never
+
+export const view = <T extends string = string, R = never>(
   build: () => ReadonlyArray<HostNode>,
-): View<T> => ({ [ViewTypeId]: brand, build }) as View<T>
+): View<T, R> => ({ [ViewTypeId]: brand, build }) as unknown as View<T, R>
 
 const brand = { tag: undefined as never }
 
@@ -240,20 +270,54 @@ export const element = <T extends string>(
   })
 
 /** The tag a view-returning function produces, for typed children. */
-export type TagOf<V> = V extends View<infer T> ? T : string
+export type TagOf<V> = V extends View<infer T, unknown> ? T : string
+
+const isEffect = (u: unknown): u is Effect.Effect<Child, never, never> =>
+  typeof u === "object" && u !== null && "~effect/Effect" in u
+
+/** Runs a component body that is an Effect, under the Effect runtime `render` installed. */
+const runBody = (body: Effect.Effect<Child, never, never>): Child => {
+  const runtime = inject(RuntimeKey)
+  if (runtime === null)
+    throw new Error(
+      "sigil: this component's body is an Effect, so it needs an Effect runtime: render the app with `render` or `mount` (scoped Effects) instead of `renderUnsafe`",
+    )
+  return runtime.runBody(body)
+}
 
 /**
  * Declares a component: `fn` runs when the view is built, under the owner
- * that inserts it, so it can inject values, start machines and fork Effects.
- * It takes the props `fn` takes, or none: `Item({ label })`, `Outlet()`.
- * Its root tag is kept, so `component((p) => h.li(...))` fits in a list.
+ * that inserts it. It takes the props `fn` takes, or none: `Item({ label })`,
+ * `Outlet()`. Its root tag is kept, so `component((p) => h.li(...))` fits in
+ * a list.
+ *
+ * The body may be an Effect: `component(() => Effect.gen(function* () { const
+ * notes = yield* Notes; ... }))`. It runs synchronously (a body must not
+ * wait: load data with `resource`), with a Scope that closes when the
+ * component is removed. Its services, and `Scope`, become the view's `R`, so
+ * the app only compiles once `render` provides them.
  */
-export const component =
-  <Args extends [] | [props: unknown], V extends Child>(
-    fn: (...args: Args) => V,
-  ) =>
-  (...args: Args): View<TagOf<V>> =>
-    view<TagOf<V>>(() => untrack(() => nodes(fn(...args))))
+export function component<
+  Args extends [] | [props: unknown],
+  V extends Child,
+  R,
+>(
+  fn: (...args: Args) => Effect.Effect<V, never, R>,
+): (...args: Args) => View<TagOf<V>, ServicesOf<V> | R | Scope.Scope>
+export function component<Args extends [] | [props: unknown], V extends Child>(
+  fn: (...args: Args) => V,
+): (...args: Args) => View<TagOf<V>, ServicesOf<V>>
+export function component(
+  fn: (...args: ReadonlyArray<unknown>) => unknown,
+): (...args: ReadonlyArray<unknown>) => View {
+  return (...args) =>
+    view(() =>
+      untrack(() => {
+        const out = fn(...args)
+        return nodes(isEffect(out) ? runBody(out) : (out as Child))
+      }),
+    )
+}
 
 /** Renders `children` while `when` is truthy, else `fallback`. */
 export const Show = <T, V extends Child, F extends Child = undefined>(props: {
@@ -323,8 +387,8 @@ export const For = <T, V extends Child>(props: {
   readonly key?: (item: T) => unknown
   readonly fallback?: V
   readonly children: (item: T, index: number) => V
-}): View<TagOf<V>> =>
-  view<TagOf<V>>(() => {
+}): View<TagOf<V>, ServicesOf<V>> =>
+  view<TagOf<V>, ServicesOf<V>>(() => {
     const host = currentHost()
     const start = host.createMarker("for")
     const end = host.createMarker("/for")
@@ -414,17 +478,18 @@ export const For = <T, V extends Child>(props: {
   })
 
 /**
- * Renders `child` into `container` with `host`, under a fresh owner that
- * provides `services` to every Effect started below. Returns its dispose.
+ * Renders `child` into `container` with `host`, under a fresh owner. With a
+ * `runtime` (what `mount` passes), component bodies that are Effects run with
+ * its services. Returns its dispose.
  */
 export const mountUnsafe = (
   host: Host,
   child: Child,
   container: HostNode,
-  services?: Context.Context<never>,
+  runtime?: Runtime,
 ): (() => void) =>
   owner((dispose) => {
-    if (services !== undefined) provide(ServicesKey, services)
+    if (runtime !== undefined) provide(RuntimeKey, runtime)
     return withHost(host, () => {
       const start = host.createMarker("sigil")
       const end = host.createMarker("/sigil")

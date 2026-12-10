@@ -1,15 +1,16 @@
 import { Effect } from "effect"
 import { For } from "sigil/dom"
-import { Link, Outlet, useMatch, useRouter } from "sigil/router"
+import { Link, Outlet, type Route, useRouter } from "sigil/router"
 import { action } from "sigil/signal"
 import { Notes } from "../Notes.ts"
 import { noteRoute, notesRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
-export default function NotesLayout() {
-  const notes = useMatch(notesRoute)
+export default Effect.fnUntraced(function* (
+  notes: Route.MatchHandle<typeof notesRoute>,
+) {
   const router = useRouter()
-  const create = action((title: string) =>
+  const create = yield* action((title: string) =>
     Notes.use((service) => service.create(title)).pipe(
       Effect.tap(() => Effect.sync(() => router.invalidate())),
     ),
@@ -45,4 +46,4 @@ export default function NotesLayout() {
       </article>
     </div>
   )
-}
+})

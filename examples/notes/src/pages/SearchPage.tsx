@@ -1,10 +1,11 @@
 import { For } from "sigil/dom"
-import { Link, useMatch } from "sigil/router"
+import { Link, type Route } from "sigil/router"
 import { noteRoute, searchRoute } from "../routes.tsx"
 import { styles } from "../styles.ts"
 
-export default function SearchPage() {
-  const match = useMatch(searchRoute)
+export default function SearchPage(
+  match: Route.MatchHandle<typeof searchRoute>,
+) {
   return (
     <section>
       <h1>Search</h1>

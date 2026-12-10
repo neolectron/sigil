@@ -5,59 +5,13 @@ import { Session } from "./Session.ts"
 import { styles } from "./styles.ts"
 
 /**
- * The route tree. A route with children is a layout; its component renders
- * `<Outlet/>`. Pages that need their route's typed data call `useMatch(route)`
- * and live in `pages/`; they are code-split with `Route.lazy`.
+ * The route tree. A route with children is a layout; its page renders
+ * `<Outlet/>`. Pages receive their route's typed match and live in `pages/`;
+ * they are code-split with `Route.lazy`. `pages` pairs each route with what
+ * it renders.
  */
 
 export const rootRoute = Route.root({
-  component: () => {
-    const pending = usePending()
-    const router = useRouter()
-    return (
-      <div class={styles.app}>
-        <div
-          role="progressbar"
-          aria-label="Loading the next page"
-          aria-busy={() => (pending() ? "true" : "false")}
-          class={() => (pending() ? styles.progressActive : styles.progress)}
-          data-active={() => (pending() ? "true" : "false")}
-        />
-        <header class={styles.header}>
-          <strong>sigil notes</strong>
-          <nav class={styles.nav}>
-            <Link class={styles.link} to={indexRoute}>
-              Home
-            </Link>
-            <Link class={styles.link} to={notesRoute}>
-              Notes
-            </Link>
-            <Link class={styles.link} to={searchRoute} search={{ q: "s" }}>
-              Search
-            </Link>
-            <Link class={styles.link} to={settingsRoute}>
-              Settings
-            </Link>
-            <Link class={styles.link} to={adminRoute}>
-              Admin
-            </Link>
-          </nav>
-          <nav aria-label="Breadcrumb" class={styles.crumbs}>
-            {() =>
-              router
-                .meta()
-                .map((meta) => meta.breadcrumb)
-                .filter(Boolean)
-                .join(" / ")
-            }
-          </nav>
-        </header>
-        <main>
-          <Outlet />
-        </main>
-      </div>
-    )
-  },
   pendingComponent: () => <p class={styles.muted}>Loading…</p>,
   errorComponent: ({ error, reset }) => (
     <div class={styles.error}>
@@ -73,28 +27,16 @@ export const rootRoute = Route.root({
 
 export const indexRoute = Route.make(rootRoute, {
   path: "/",
-  component: () => (
-    <section>
-      <h1>Home</h1>
-      <p>
-        Hover a link: its route preloads after 50 ms. Note 3 takes 1.6 s, so you
-        see the old page for 1 s, then the pending state for at least 500 ms.
-        Click another note meanwhile: the slow load is interrupted.
-      </p>
-    </section>
-  ),
 })
 
 export const notesRoute = Route.make(rootRoute, {
   path: "notes",
   loader: () => Notes.use((notes) => notes.list("")),
-  component: Route.lazy(() => import("./pages/NotesLayout.tsx")),
   meta: () => ({ breadcrumb: "Notes", title: "Notes" }),
 })
 
 export const notesIndexRoute = Route.make(notesRoute, {
   path: "/",
-  component: () => <p class={styles.muted}>Pick a note.</p>,
 })
 
 export const noteRoute = Route.make(notesRoute, {
@@ -106,7 +48,6 @@ export const noteRoute = Route.make(notesRoute, {
         Effect.fail(Route.notFound(`No note ${params.id}`)),
       ),
     ),
-  component: Route.lazy(() => import("./pages/NotePage.tsx")),
   notFoundComponent: () => <p>That note does not exist.</p>,
   meta: ({ data }) =>
     data === undefined ? {} : { breadcrumb: data.title, title: data.title },
@@ -121,20 +62,17 @@ export const searchRoute = Route.make(rootRoute, {
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: ({ deps }) => Notes.use((notes) => notes.list(deps.q)),
   staleTime: 10_000,
-  component: Route.lazy(() => import("./pages/SearchPage.tsx")),
   meta: () => ({ breadcrumb: "Search", title: "Search" }),
 })
 
 export const settingsRoute = Route.make(rootRoute, {
   path: "settings",
-  component: Route.lazy(() => import("./pages/SettingsPage.tsx")),
   meta: () => ({ breadcrumb: "Settings", title: "Settings" }),
 })
 
 export const loginRoute = Route.make(rootRoute, {
   path: "login",
   search: { redirect: Schema.optional(Schema.String) },
-  component: Route.lazy(() => import("./pages/LoginPage.tsx")),
   meta: () => ({ title: "Sign in" }),
 })
 
@@ -152,6 +90,92 @@ export const adminRoute = Route.make(rootRoute, {
     }
     return { user: user.value }
   }),
-  component: Route.lazy(() => import("./pages/AdminPage.tsx")),
   meta: () => ({ breadcrumb: "Admin", title: "Admin" }),
 })
+
+const RootLayout = () => {
+  const pending = usePending()
+  const router = useRouter()
+  return (
+    <div class={styles.app}>
+      <div
+        role="progressbar"
+        aria-label="Loading the next page"
+        aria-busy={() => (pending() ? "true" : "false")}
+        class={() => (pending() ? styles.progressActive : styles.progress)}
+        data-active={() => (pending() ? "true" : "false")}
+      />
+      <header class={styles.header}>
+        <strong>sigil notes</strong>
+        <nav class={styles.nav}>
+          <Link class={styles.link} to={indexRoute}>
+            Home
+          </Link>
+          <Link class={styles.link} to={notesRoute}>
+            Notes
+          </Link>
+          <Link class={styles.link} to={searchRoute} search={{ q: "s" }}>
+            Search
+          </Link>
+          <Link class={styles.link} to={settingsRoute}>
+            Settings
+          </Link>
+          <Link class={styles.link} to={adminRoute}>
+            Admin
+          </Link>
+        </nav>
+        <nav aria-label="Breadcrumb" class={styles.crumbs}>
+          {() =>
+            router
+              .meta()
+              .map((meta) => meta.breadcrumb)
+              .filter(Boolean)
+              .join(" / ")
+          }
+        </nav>
+      </header>
+      <main>
+        <Outlet />
+      </main>
+    </div>
+  )
+}
+
+export const pages = [
+  Route.page(rootRoute, RootLayout),
+  Route.page(indexRoute, () => (
+    <section>
+      <h1>Home</h1>
+      <p>
+        Hover a link: its route preloads after 50 ms. Note 3 takes 1.6 s, so you
+        see the old page for 1 s, then the pending state for at least 500 ms.
+        Click another note meanwhile: the slow load is interrupted.
+      </p>
+    </section>
+  )),
+  Route.page(
+    notesRoute,
+    Route.lazy(() => import("./pages/NotesLayout.tsx")),
+  ),
+  Route.page(notesIndexRoute, () => <p class={styles.muted}>Pick a note.</p>),
+  Route.page(
+    noteRoute,
+    Route.lazy(() => import("./pages/NotePage.tsx")),
+  ),
+  Route.page(
+    searchRoute,
+    Route.lazy(() => import("./pages/SearchPage.tsx")),
+  ),
+  Route.page(
+    settingsRoute,
+    Route.lazy(() => import("./pages/SettingsPage.tsx")),
+  ),
+  Route.page(
+    loginRoute,
+    Route.lazy(() => import("./pages/LoginPage.tsx")),
+  ),
+  Route.page(
+    adminRoute,
+    Route.lazy(() => import("./pages/AdminPage.tsx")),
+  ),
+]

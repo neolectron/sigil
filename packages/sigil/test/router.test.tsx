@@ -1,7 +1,7 @@
-import { Effect, Schema } from "effect"
+import { Effect, Exit, Schema, Scope } from "effect"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
-import { renderUnsafe } from "sigil/dom"
+import { render, renderUnsafe } from "sigil/dom"
 import {
   History,
   Link,
@@ -10,7 +10,6 @@ import {
   Router,
   RouterProvider,
   RouterView,
-  useMatch,
 } from "sigil/router"
 
 const calls: Record<string, number> = {}
@@ -20,20 +19,11 @@ const count = (name: string) => {
 const interrupted: Array<string> = []
 
 const rootRoute = Route.root<{ readonly user: string | undefined }>({
-  component: () => (
-    <div>
-      <nav>shell</nav>
-      <Outlet />
-    </div>
-  ),
   notFoundComponent: () => <p>nothing here</p>,
   pendingComponent: () => <p>loading…</p>,
 })
 
-export const indexRoute = Route.make(rootRoute, {
-  path: "/",
-  component: () => <p>home</p>,
-})
+export const indexRoute = Route.make(rootRoute, { path: "/" })
 
 const postsRoute = Route.make(rootRoute, {
   path: "posts",
@@ -42,21 +32,9 @@ const postsRoute = Route.make(rootRoute, {
       count("posts")
       return ["first", "second"]
     }),
-  component: () => {
-    const posts = useMatch(postsRoute)
-    return (
-      <section>
-        <ul>{() => posts.data().join(",")}</ul>
-        <Outlet />
-      </section>
-    )
-  },
 })
 
-export const postsIndexRoute = Route.make(postsRoute, {
-  path: "/",
-  component: () => <p>pick one</p>,
-})
+export const postsIndexRoute = Route.make(postsRoute, { path: "/" })
 
 const postRoute = Route.make(postsRoute, {
   path: ":id",
@@ -70,10 +48,6 @@ const postRoute = Route.make(postsRoute, {
     )
     return { title: `Post ${params.id}` }
   }),
-  component: () => {
-    const post = useMatch(postRoute)
-    return <h1>{() => post.data().title}</h1>
-  },
 })
 
 const searchRoute = Route.make(rootRoute, {
@@ -81,12 +55,6 @@ const searchRoute = Route.make(rootRoute, {
   search: {
     q: Schema.optional(Schema.String),
     page: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
-  },
-  component: () => {
-    const match = useMatch(searchRoute)
-    return (
-      <p>{() => `q=${match.search().q ?? ""} page=${match.search().page}`}</p>
-    )
   },
 })
 
@@ -96,31 +64,58 @@ export const adminRoute = Route.make(rootRoute, {
     context.user === undefined
       ? Effect.fail(Route.redirect(loginRoute.href()))
       : Effect.succeed({ user: context.user }),
-  component: () => <p>admin</p>,
 })
 
-const loginRoute = Route.make(rootRoute, {
-  path: "login",
-  component: () => <p>login</p>,
-})
+const loginRoute = Route.make(rootRoute, { path: "login" })
 
 const slowRoute = Route.make(rootRoute, {
   path: "slow",
   pendingMs: 20,
   pendingMinMs: 30,
   loader: () => Effect.sleep(60).pipe(Effect.as("done")),
-  component: () => <p>{() => useMatch(slowRoute).data()}</p>,
 })
+
+const pages = [
+  Route.page(rootRoute, () => (
+    <div>
+      <nav>shell</nav>
+      <Outlet />
+    </div>
+  )),
+  Route.page(indexRoute, () => <p>home</p>),
+  Route.page(postsRoute, (posts) => (
+    <section>
+      <ul>{() => posts.data().join(",")}</ul>
+      <Outlet />
+    </section>
+  )),
+  Route.page(postsIndexRoute, () => <p>pick one</p>),
+  Route.page(postRoute, (post) => <h1>{() => post.data().title}</h1>),
+  Route.page(searchRoute, (match) => (
+    <p>{() => `q=${match.search().q ?? ""} page=${match.search().page}`}</p>
+  )),
+  Route.page(adminRoute, () => <p>admin</p>),
+  Route.page(loginRoute, () => <p>login</p>),
+  Route.page(slowRoute, (slow) => <p>{() => slow.data()}</p>),
+] as const
 
 const setup = (url: string, user?: string) => {
   const history = History.memory(url)
-  const router = Router.make({ root: rootRoute, history, context: { user } })
+  const scope = Scope.makeUnsafe()
   const container = document.createElement("div")
-  const dispose = renderUnsafe(<RouterView router={router} />, container)
-  cleanups.push(() => {
-    dispose()
-    router.dispose()
-  })
+  const router = Effect.runSync(
+    Effect.gen(function* () {
+      const router = yield* Router.make({
+        root: rootRoute,
+        history,
+        pages,
+        context: { user },
+      })
+      yield* render(<RouterView router={router} />, container)
+      return router
+    }).pipe(Scope.provide(scope)),
+  )
+  cleanups.push(() => Effect.runSync(Scope.close(scope, Exit.void)))
   return { router, history, container, settled: router.settled }
 }
 

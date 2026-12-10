@@ -18,10 +18,10 @@ flowchart TB
     tabs["Tabs.machine + connect"]
   end
   subgraph sigil["sigil"]
-    signal["sigil/signal: signal, computed, watch, owner tree<br/>resource, action, fork (Effect ↔ owner)"]
+    signal["sigil/signal: signal, computed, watch, owner tree<br/>resource, action, fromStream (Effect ↔ owner)"]
     dom["sigil/dom: h builder, DOM host, regions, For, Show, bind"]
     machine["sigil/machine: useMachine, Handle, Elements, anatomy"]
-    router["sigil/router: Route tree, Router, Link, Outlet, useMatch"]
+    router["sigil/router: Route tree, pages, Router, Link, Outlet"]
   end
   effect["effect: Fiber, Scope, Layer, Schema, AsyncResult, FindMyWay"]
   em["effect-machine: Machine, State, Event, actors"]
@@ -54,15 +54,24 @@ its children and runs `onCleanup`s. Context (`provide`/`inject`) walks the owner
 
 Effect does not track reads, so it is not the signal graph (see
 [effect-primitives.md §4](research/effect-primitives.md)). It does everything around it:
-[`signal/effect.ts`](../packages/sigil/src/signal/effect.ts) ties fibers to owners.
+[`signal/effect.ts`](../packages/sigil/src/signal/effect.ts) ties fibers to owners. Each is an Effect
+yielded in a component body, so the services it needs become the component's:
 
 ```ts
-const services = inject(ServicesKey) // the app Layer's Context, provided at mount
-fork(effect) // interrupted when the owner reruns or is disposed
-resource(key, (k) => loadEffect(k)) // AsyncResult<A, E>; a new key interrupts the old fiber,
-// the previous value stays visible with waiting: true
-action((input) => mutateEffect(input)) // run / result / pending; latest call wins
+const Note = component((props: { readonly id: Accessor<number> }) =>
+  Effect.gen(function* () {
+    const notes = yield* Notes // a service: part of the view's type
+    const note = yield* resource(props.id, notes.get) // AsyncResult<A, E>; a new key interrupts the old
+    // fiber, the previous value stays visible with waiting: true
+    const save = yield* action(notes.save) // run / result / pending; latest call wins
+    yield* Effect.forkScoped(notes.watch) // interrupted when the component is removed
+    return h.article(() => AsyncResult.getOrElse(note(), () => "…"))
+  }),
+)
 ```
+
+A body that is an Effect runs synchronously with the services `render` was given and a Scope that closes
+when the component is removed; it must not wait (load with `resource`).
 
 ## 2. Views: regions instead of a VDOM
 
@@ -82,6 +91,16 @@ JSX is the optional `@sigil/jsx` package.
 
 No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read once.
 
+### Services in the type
+
+A view is `View<Tag, R>`. `R` is the union of the services its components yield: a component whose body is
+an Effect adds its own `R` and `Scope`, and `h`, `For` and `Show` collect the `R` of their children
+(`ServicesOf`). `render`, `mount`, `renderTree` and `renderToString` are Effects that require `R`, so a missing
+service fails to compile where the app is assembled, not when the view is built. The `Unsafe` forms run
+outside Effect and accept only views with no service. JSX has one element type and cannot carry `R`, so it
+accepts only service-free components (`ServiceFreeChild`); route fallbacks and islands are the same, because
+nothing would check their services.
+
 ## 3. Machines: zag's split, effect-machine's lifetimes
 
 Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines; the kit and the dashboard
@@ -99,12 +118,12 @@ show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
 
 What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
-| Piece                                               | Why                                                                                                                                            |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Elements` service                                  | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                   |
-| `useMachine(machine, { input, provide, id, name })` | spawns the actor under the owner with the owner's services, `Elements` and `provide`; mirrors its state into a signal; stops it with the owner |
-| `Handle`                                            | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one                                             |
-| `anatomy`                                           | `data-component` / `data-part` stamps, as in zag                                                                                               |
+| Piece                                                      | Why                                                                                                                                                                               |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Elements` service                                         | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                                                      |
+| `yield* useMachine(machine, { input, provide, id, name })` | spawns the actor with the component's services, `Elements` and `provide`; its other services become the component's; mirrors its state into a signal; stops it with the component |
+| `Handle`                                                   | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one                                                                                |
+| `anatomy`                                                  | `data-component` / `data-part` stamps, as in zag                                                                                                                                  |
 
 The kit's components export their `State` and `Event` schemas, an **options service** with per-instance
 configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(input)` returning what any
@@ -134,7 +153,6 @@ export const noteRoute = Route.make(notesRoute, {
     Notes.use((notes) => notes.get(params.id)).pipe(
       Effect.catchTag("NoteNotFound", () => Effect.fail(Route.notFound())),
     ),
-  component: Route.lazy(() => import("./pages/NotePage.tsx")),
 })
 
 export const adminRoute = Route.make(rootRoute, {
@@ -146,10 +164,21 @@ export const adminRoute = Route.make(rootRoute, {
   }),
 })
 
-// In a page:
-const note = useMatch(noteRoute)   // note.data(): Note, note.params.id: number, note.search(), note.context()
+// What a route renders is its page, given the route's match:
+Route.page(noteRoute, (note) => <h1>{() => note.data().title}</h1>)
+// note.data(): Note, note.params.id: number, note.search(), note.context(), note.setSearch
+Route.page(noteRoute, Route.lazy(() => import("./pages/NotePage.tsx")))   // code-split page
 <Link to={noteRoute} params={{ id: 2 }}>Two</Link>   // typed params; preloads on hover/focus/touch
 ```
+
+### Pages
+
+Routes describe URLs and loading; pages are given to `Router.make` separately, one `Route.page(route, body)`
+per route that renders something. The body receives a `MatchHandle` typed by that route, so reading another
+route's data is not expressible: there is no hook that takes a route. A child component gets the match or its
+data as a prop. A page body may be an Effect like a component's, and its services join those of its route's
+loaders in the `R` that `Router.make` requires. A route that loads data with no page at or below it would
+leave its loader's services unchecked, so `Router.make` fails on it.
 
 Only leaves are registered in FindMyWay, by full path, so ranking (static > param > wildcard) comes from the
 same radix tree HttpRouter uses on the server. A layout matches when one of its children does.
@@ -215,13 +244,11 @@ FindMyWay alone is 4.8 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's 
 ```tsx
 const App = Layer.effectDiscard(
   Effect.gen(function* () {
-    const services = yield* Effect.context<Notes | Session>()
-    const router = Router.make({
+    const router = yield* Router.make({
       root: rootRoute,
       history: History.browser(),
-      services,
+      pages, // requires Notes | Session: what the pages and loaders yield
     })
-    yield* Effect.addFinalizer(() => Effect.sync(() => router.dispose()))
     yield* render(
       <RouterView router={router} />,
       document.getElementById("app")!,
@@ -232,7 +259,9 @@ const App = Layer.effectDiscard(
 Layer.launch(App).pipe(Effect.runFork)
 ```
 
-One Layer is the only wiring. Loaders, guards, actions, resources and machine effects run with it.
+One Layer is the only wiring. Loaders, guards, component bodies, actions, resources and machine effects run
+with it, and the compiler checks that it provides everything they yield. The router is disposed when the
+Layer's Scope closes.
 
 ## 6. Verification
 

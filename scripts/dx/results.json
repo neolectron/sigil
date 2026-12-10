@@ -52,8 +52,8 @@
   "agentDocs": {
     "sigil": {
       "files": 1,
-      "bytes": 9439,
-      "tokens": 2360,
+      "bytes": 9930,
+      "tokens": 2483,
       "agentFile": true,
       "list": [
         "sigil/AGENTS.md"
@@ -219,15 +219,15 @@
     "sigil": {
       "perPackage": {
         "sigil/signal": {
-          "names": 20,
-          "members": 20
+          "names": 16,
+          "members": 16
         },
         "sigil/dom": {
-          "names": 14,
-          "members": 14
+          "names": 15,
+          "members": 15
         },
         "sigil/router": {
-          "names": 11,
+          "names": 10,
           "members": 22
         },
         "sigil/machine": {
@@ -239,8 +239,8 @@
           "members": 15
         }
       },
-      "names": 51,
-      "members": 75
+      "names": 47,
+      "members": 72
     },
     "effect-ui": {
       "perPackage": {
@@ -300,9 +300,9 @@
   "app": {
     "sigil": {
       "files": 4,
-      "lines": 67,
-      "tokens": 557,
-      "imported": 14,
+      "lines": 72,
+      "tokens": 582,
+      "imported": 13,
       "names": [
         "@sigil/kit:Dialog",
         "effect:Effect",
@@ -316,7 +316,6 @@
         "sigil/router:Route",
         "sigil/router:Router",
         "sigil/router:RouterView",
-        "sigil/router:useMatch",
         "sigil/signal:signal"
       ]
     },
@@ -378,51 +377,51 @@
   },
   "typecheck": {
     "sigil": {
-      "ms": 392,
+      "ms": 334,
       "runs": [
-        349,
-        360,
-        383,
-        392,
-        397,
-        429,
-        446
+        319,
+        325,
+        326,
+        334,
+        359,
+        361,
+        439
       ]
     },
     "effect-ui": {
-      "ms": 414,
+      "ms": 344,
       "runs": [
-        364,
-        382,
-        398,
-        414,
-        415,
-        423,
-        426
+        331,
+        335,
+        339,
+        344,
+        345,
+        357,
+        359
       ]
     },
     "react": {
-      "ms": 226,
+      "ms": 214,
       "runs": [
-        211,
-        217,
+        210,
+        212,
+        212,
+        214,
         218,
-        226,
-        226,
-        253,
-        262
+        218,
+        235
       ]
     },
     "solid": {
-      "ms": 206,
+      "ms": 186,
       "runs": [
+        180,
+        181,
+        184,
+        186,
         190,
-        192,
-        198,
-        206,
-        207,
-        207,
-        228
+        191,
+        196
       ]
     }
   },
@@ -452,8 +451,8 @@
         "mistake": "invalid-child",
         "label": "Invalid child (div in ul)",
         "detection": "type error",
-        "message": "TS2769: No overload matches this call.\n  The last overload gave the following error.\n    Argument of type 'View<\"div\">' is not assignable to parameter of type 'Only<\"li\">'.\n      Type 'View<\"div\">' is not assignable to type 'View<\"li\">'.\n        Type '\"div\"' is not assignable to type '\"li\"'.",
-        "length": 292,
+        "message": "TS2769: No overload matches this call.\n  The last overload gave the following error.\n    Argument of type 'View<\"div\", never>' is not assignable to parameter of type 'Only<\"li\">'.\n      Type 'View<\"div\", never>' is not assignable to type 'View<\"li\", unknown>'.\n        Type '\"div\"' is not assignable to type '\"li\"'.",
+        "length": 315,
         "namesFix": true,
         "linksDocs": false,
         "note": ""
@@ -461,22 +460,22 @@
       {
         "mistake": "missing-service",
         "label": "Service / context not provided",
-        "detection": "runtime error",
-        "message": "useService(dx/Notes): no such service. Provide its Layer to the Effect that calls render/mount, or pass it in Router.make({ services })",
-        "length": 135,
-        "namesFix": true,
+        "detection": "type error",
+        "message": "TS2345: Argument of type '<A, E>(effect: Effect<A, E, never>, options?: RunOptions | undefined) => Fiber<A, E>' is not assignable to parameter of type '(_: Effect<never, never, Notes>) => Fiber<never, never>'.\n  Types of parameters 'effect' and '_' are incompatible.\n    Type 'Effect<never, never, Notes>' is not assignable to type 'Effect<never, never, never>' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n      Type 'Notes' is not assignable to type 'never'.",
+        "length": 525,
+        "namesFix": false,
         "linksDocs": false,
         "note": ""
       },
       {
         "mistake": "outside-route",
         "label": "Route data read outside its route",
-        "detection": "logged error",
-        "message": "sigil navigation failed Error: useMatch(/notes/:id): that route is not matched at \"/\". Call useMatch(route) only in the component of that route or of a route below it; elsewhere read useRouter().matches(), or pass the data down as a prop",
-        "length": 237,
-        "namesFix": true,
+        "detection": "type error",
+        "message": "TS2345: Argument of type '(note: Route.MatchHandle<typeof noteRoute>) => Effect.Effect<ServiceFreeChild, never, never>' is not assignable to parameter of type 'Lazy<PageComponent<Route<{}, {}, {}, undefined, never, never>>> | PageComponent<Route<{}, {}, {}, undefined, never, never>>'.\n  Type '(note: Route.MatchHandle<typeof noteRoute>) => Effect.Effect<ServiceFreeChild, never, never>' is not assignable to type 'PageComponent<Route<{}, {}, {}, undefined, never, never>>'.\n    Types of parameters 'note' and 'match' are incompatible.\n      Type 'MatchHandle<Route<{}, {}, {}, undefined, never, never>>' is not assignable to type 'MatchHandle<Route<{ readonly id: number; }, {}, {}, { id: number; title: string; }, never, never>>'.\n        Types of property 'data' are incompatible.\n          Type 'Accessor<undefined>' is not assignable to type 'Accessor<{ id: number; title: string; }>'.\n            Type 'undefined' is not assignable to type '{ id: number; title: string; }'.",
+        "length": 979,
+        "namesFix": false,
         "linksDocs": false,
-        "note": "on screen: \"\""
+        "note": ""
       },
       {
         "mistake": "non-reactive",

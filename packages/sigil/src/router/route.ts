@@ -1,5 +1,10 @@
-import { Data, type Effect, Option, Schema } from "effect"
-import type { Child } from "../render/view.ts"
+import { Data, type Effect, Option, Schema, type Scope } from "effect"
+import type { Accessor } from "../signal/core.ts"
+import type {
+  Child,
+  ServiceFreeChild,
+  ServicesOf as ViewServices,
+} from "../render/view.ts"
 
 /**
  * Routes form a tree, as in TanStack Router: a route with children is a
@@ -30,17 +35,24 @@ export const redirect = (
 export const notFound = (message = "Not found"): NotFound =>
   new NotFound({ message })
 
-export type Component = () => Child
+/**
+ * What a route's pending, error and not-found components may render: views
+ * that need no services (components with Effect bodies are fine, they run
+ * with the router's services). Their services would not be checked anywhere.
+ */
+export type FallbackChild = ServiceFreeChild
+export type Component = () => FallbackChild
 
-/** A component that is loaded on first use (route-level code splitting). */
-export interface Lazy {
+/** A page that is loaded on first use (route-level code splitting). */
+export interface Lazy<F> {
   readonly _tag: "Lazy"
-  readonly load: () => Promise<Component>
+  readonly load: () => Promise<F>
 }
 
-export const lazy = (
-  load: () => Promise<{ readonly default: Component }>,
-): Lazy => ({
+/** `Route.lazy(() => import("./NotePage.tsx"))`: the module's default export is the page. */
+export const lazy = <F>(
+  load: () => Promise<{ readonly default: F }>,
+): Lazy<F> => ({
   _tag: "Lazy",
   load: () => load().then((module) => module.default),
 })
@@ -79,14 +91,13 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
       readonly deps: Deps
     },
   ) => Effect.Effect<Data, E | Redirect | NotFound, R>
-  readonly component?: Component | Lazy
   /** Shown when the loader takes longer than `pendingMs`. Inherited from the parent. */
   readonly pendingComponent?: Component
   /** Shown when this route or a child fails. */
   readonly errorComponent?: (props: {
     readonly error: unknown
     readonly reset: () => void
-  }) => Child
+  }) => FallbackChild
   /** Shown when a `NotFound` is thrown here or below, or no child matches. */
   readonly notFoundComponent?: Component
   readonly staleTime?: number
@@ -143,6 +154,65 @@ export interface Route<
   /** Prints the URL of this route. Search values equal to their default are left out. */
   readonly href: (...args: HrefArgs<Params, Search>) => string
 }
+
+/**
+ * What a page receives: the typed data of its own route. A match keeps its
+ * identity while its id is the same, so these accessors stay valid while the
+ * page is mounted. To give it to a child component, pass it as a prop.
+ */
+export interface MatchHandle<T extends AnyTypedRoute> {
+  readonly data: Accessor<DataOf<T>>
+  readonly params: ParamsOf<T>
+  readonly search: Accessor<SearchOf<T>>
+  readonly context: Accessor<ContextOf<T>>
+  /** Navigates to the same route with new search params, keeping the rest. */
+  readonly setSearch: (
+    update: (search: SearchOf<T>) => Partial<SearchOf<T>>,
+    options?: { readonly replace?: boolean },
+  ) => void
+}
+
+/** A page body: a view, or an Effect (its services) that builds one. */
+export type PageComponent<T extends AnyTypedRoute> = (
+  match: MatchHandle<T>,
+) => Child | Effect.Effect<Child, never, any>
+
+/** A page of some route, as the router stores it. */
+export type AnyPageComponent = PageComponent<AnyTypedRoute>
+
+/** The services a page body needs. */
+export type PageServices<F> = F extends (match: any) => infer Out
+  ? Out extends Effect.Effect<infer V, never, infer R>
+    ? ViewServices<V> | R | Scope.Scope
+    : ViewServices<Out>
+  : never
+
+/**
+ * A route paired with what it renders. `Router.make({ pages })` takes one per
+ * route and requires the services of every page and every loader, so a
+ * missing service is a type error.
+ */
+export interface Page<out R> {
+  readonly _tag: "Page"
+  readonly route: AnyRoute
+  readonly component: PageComponent<any> | Lazy<PageComponent<any>>
+  readonly "~services"?: () => R
+}
+
+/**
+ * The page of `route`. The body gets the route's match, so a page can only
+ * read its own route's data: `Route.page(noteRoute, (match) => h.h1(() =>
+ * match.data().title))`, or a lazily loaded module whose default export has
+ * that shape: `Route.page(noteRoute, Route.lazy(() => import("./NotePage.ts")))`.
+ */
+export const page = <T extends AnyTypedRoute, F extends PageComponent<T>>(
+  route: T,
+  component: F | Lazy<F>,
+): Page<PageServices<F> | ServicesOf<T>> => ({
+  _tag: "Page",
+  route,
+  component: component as PageComponent<any>,
+})
 
 type IsEmpty<A> = [keyof A] extends [never] ? true : false
 

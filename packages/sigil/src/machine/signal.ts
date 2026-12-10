@@ -1,7 +1,6 @@
 import { Context, Effect } from "effect"
 import { Machine as EffectMachine, type MachineType } from "effect-machine"
-import { onCleanup, signal, untrack } from "../signal/core.ts"
-import { services } from "../signal/effect.ts"
+import { onCleanup, signal } from "../signal/core.ts"
 import { Elements, type Handle, makeElements, type Tagged } from "./machine.ts"
 
 /** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
@@ -30,13 +29,14 @@ export interface UseMachineOptions<I, P = never> {
 }
 
 /**
- * Spawns an `effect-machine` actor under the current owner, the analogue of
- * zag's `useMachine`. The actor runs with the owner's services, its own
- * `Elements`, and `options.provide`; its state is mirrored into a signal; it
- * is stopped when the owner is disposed. Stopping is asynchronous in
- * effect-machine: the current state's work is interrupted a moment later,
- * not before `dispose` returns. Sending from an event handler is processed
- * before `send` returns.
+ * Spawns an `effect-machine` actor for the current component, the analogue of
+ * zag's `useMachine`; yield it in a component body. The actor runs with the
+ * component's services, its own `Elements` and `options.provide`, so the
+ * machine's other services become the component's. Its state is mirrored
+ * into a signal; it is stopped when the component is removed. Stopping is
+ * asynchronous in effect-machine: the current state's work is interrupted a
+ * moment later. Sending from an event handler is processed before `send`
+ * returns.
  */
 export const useMachine = <
   S extends Tagged,
@@ -47,39 +47,31 @@ export const useMachine = <
 >(
   machine: AnyMachine<S, E, R, I>,
   options: UseMachineOptions<I, P> = {},
-): Handle<S, E> => {
-  const elements = makeElements(options.name ?? "machine", options.id)
-  const context = Context.add(
-    Context.merge(
-      services<never>(),
-      (options.provide ?? Context.empty()) as Context.Context<never>,
-    ),
-    Elements,
-    elements,
-  ) as Context.Context<R>
-  const actor = untrack(() =>
-    Effect.runSyncWith(context)(
-      Effect.gen(function* () {
-        const actor = yield* EffectMachine.spawn(
-          machine as AnyMachine<S, E, R, void>,
-          { input: options.input } as never,
-        )
-        yield* actor.start
-        return actor
-      }),
-    ),
-  )
-  const state = signal(actor.client.getSnapshot())
-  const unsubscribe = actor.client.subscribe((next) => state.set(next))
-  onCleanup(() => {
-    unsubscribe()
-    actor.client.stop()
-  })
-  return {
-    state,
-    send: actor.client.send,
-    matches: (...tags) => tags.includes(state()._tag as S["_tag"]),
-    actor,
-    elements,
-  }
-}
+): Effect.Effect<Handle<S, E>, never, Exclude<R, Elements | P>> =>
+  Effect.gen(function* () {
+    const elements = makeElements(options.name ?? "machine", options.id)
+    const actor = yield* EffectMachine.spawn(
+      machine as AnyMachine<S, E, R, void>,
+      { input: options.input } as never,
+    ).pipe(
+      Effect.provideService(Elements, elements),
+      Effect.provide(
+        (options.provide ?? Context.empty()) as Context.Context<P>,
+      ),
+    )
+    yield* actor.start
+    const state = signal(actor.client.getSnapshot())
+    const unsubscribe = actor.client.subscribe((next) => state.set(next))
+    onCleanup(() => {
+      unsubscribe()
+      actor.client.stop()
+    })
+    return {
+      state,
+      send: actor.client.send,
+      matches: (...tags: ReadonlyArray<S["_tag"]>) =>
+        tags.includes(state()._tag as S["_tag"]),
+      actor,
+      elements,
+    } satisfies Handle<S, E>
+  }) as Effect.Effect<Handle<S, E>, never, Exclude<R, Elements | P>>

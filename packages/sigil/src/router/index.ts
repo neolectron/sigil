@@ -5,11 +5,9 @@ export {
   Link,
   type LinkProps,
   Outlet,
-  type MatchHandle,
   RouterKey,
   RouterProvider,
   RouterView,
-  useMatch,
   usePending,
   useRouter,
 } from "./components.ts"

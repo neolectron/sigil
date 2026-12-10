@@ -1,9 +1,9 @@
 import { assert, it } from "@effect/vitest"
-import { Context, Effect, Schema, Stream } from "effect"
+import { Effect, Exit, Schema, Scope, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { TestClock } from "effect/testing"
-import { component, h, renderUnsafe } from "sigil/dom"
+import { component, h, render } from "sigil/dom"
 import { events, sse } from "sigil/sse"
 
 const Price = Schema.Struct({ symbol: Schema.String, price: Schema.Number })
@@ -48,61 +48,63 @@ const fakeServer = () => {
 }
 
 /** Opens the stream once, when built; only the text binding reads it. */
-const LivePrice = component(() => {
-  const price = sse("/prices", Price)
-  return h.p(() => {
-    const result = price()
-    return AsyncResult.isSuccess(result)
-      ? result.value.price.toFixed(2)
-      : result._tag === "Failure"
-        ? "Failure"
-        : "connecting"
-  })
-})
+const LivePrice = component(() =>
+  Effect.map(sse("/prices", Price), (price) =>
+    h.p(() => {
+      const result = price()
+      return AsyncResult.isSuccess(result)
+        ? result.value.price.toFixed(2)
+        : result._tag === "Failure"
+          ? "Failure"
+          : "connecting"
+    }),
+  ),
+)
 
 const tick = (symbol: string, price: number, id: number) =>
   `id: ${id}\ndata: ${JSON.stringify({ symbol, price })}\n\n`
 
 it.live("an event updates one text node and nothing else", () =>
-  Effect.gen(function* () {
-    const server = fakeServer()
-    const container = document.createElement("div")
-    renderUnsafe(
-      h.main(
-        h.h1("Prices"),
-        h.ul(Array.from({ length: 50 }, (_, i) => h.li(`static row ${i}`))),
-        LivePrice(),
-      ),
-      container,
-      Context.make(HttpClient.HttpClient, server.client),
-    )
-    yield* Effect.sleep(5)
-    const text = container.querySelector("p")!.firstChild!
-    const records: Array<MutationRecord> = []
-    const observer = new MutationObserver((list) => records.push(...list))
-    observer.observe(container, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-    })
+  Effect.scoped(
+    Effect.gen(function* () {
+      const server = fakeServer()
+      const container = document.createElement("div")
+      yield* render(
+        h.main(
+          h.h1("Prices"),
+          h.ul(Array.from({ length: 50 }, (_, i) => h.li(`static row ${i}`))),
+          LivePrice(),
+        ),
+        container,
+      ).pipe(Effect.provideService(HttpClient.HttpClient, server.client))
+      yield* Effect.sleep(5)
+      const text = container.querySelector("p")!.firstChild!
+      const records: Array<MutationRecord> = []
+      const observer = new MutationObserver((list) => records.push(...list))
+      observer.observe(container, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      })
 
-    server.connections[0]!.push(tick("EFCT", 101.5, 1))
-    yield* Effect.sleep(5)
-    server.connections[0]!.push(tick("EFCT", 102.25, 2))
-    yield* Effect.sleep(5)
-    records.push(...observer.takeRecords())
+      server.connections[0]!.push(tick("EFCT", 101.5, 1))
+      yield* Effect.sleep(5)
+      server.connections[0]!.push(tick("EFCT", 102.25, 2))
+      yield* Effect.sleep(5)
+      records.push(...observer.takeRecords())
 
-    assert.strictEqual(container.querySelector("p")!.textContent, "102.25")
-    assert.strictEqual(container.querySelector("p")!.firstChild, text)
-    assert.deepStrictEqual(
-      records.map((record) => [record.type, record.target]),
-      [
-        ["characterData", text],
-        ["characterData", text],
-      ],
-    )
-  }),
+      assert.strictEqual(container.querySelector("p")!.textContent, "102.25")
+      assert.strictEqual(container.querySelector("p")!.firstChild, text)
+      assert.deepStrictEqual(
+        records.map((record) => [record.type, record.target]),
+        [
+          ["characterData", text],
+          ["characterData", text],
+        ],
+      )
+    }),
+  ),
 )
 
 it.effect(
@@ -132,34 +134,34 @@ it.effect(
 )
 
 it.live("a decode error is a typed failure, not retried", () =>
-  Effect.gen(function* () {
-    const server = fakeServer()
-    const container = document.createElement("div")
-    renderUnsafe(
-      LivePrice(),
-      container,
-      Context.make(HttpClient.HttpClient, server.client),
-    )
-    yield* Effect.sleep(5)
-    server.connections[0]!.push(`data: {"symbol": 1}\n\n`)
-    yield* Effect.sleep(5)
-    assert.strictEqual(container.textContent, "Failure")
-    yield* Effect.sleep(1100)
-    assert.strictEqual(server.connections.length, 1)
-  }),
+  Effect.scoped(
+    Effect.gen(function* () {
+      const server = fakeServer()
+      const container = document.createElement("div")
+      yield* render(LivePrice(), container).pipe(
+        Effect.provideService(HttpClient.HttpClient, server.client),
+      )
+      yield* Effect.sleep(5)
+      server.connections[0]!.push(`data: {"symbol": 1}\n\n`)
+      yield* Effect.sleep(5)
+      assert.strictEqual(container.textContent, "Failure")
+      yield* Effect.sleep(1100)
+      assert.strictEqual(server.connections.length, 1)
+    }),
+  ),
 )
 
-it.live("disposing the owner closes the connection", () =>
+it.live("removing the view closes the connection", () =>
   Effect.gen(function* () {
     const server = fakeServer()
-    const dispose = renderUnsafe(
-      LivePrice(),
-      document.createElement("div"),
-      Context.make(HttpClient.HttpClient, server.client),
+    const scope = yield* Scope.make()
+    yield* render(LivePrice(), document.createElement("div")).pipe(
+      Effect.provideService(HttpClient.HttpClient, server.client),
+      Scope.provide(scope),
     )
     yield* Effect.sleep(5)
     assert.isFalse(server.connections[0]!.aborted)
-    dispose()
+    yield* Scope.close(scope, Exit.void)
     yield* Effect.sleep(5)
     assert.isTrue(server.connections[0]!.aborted)
   }),

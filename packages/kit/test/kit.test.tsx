@@ -2,7 +2,7 @@ import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
-import { type Child, renderUnsafe } from "sigil/dom"
+import { component, renderUnsafe, type ServiceFreeChild } from "sigil/dom"
 import { useMachine } from "sigil/machine"
 import { signal, watch } from "sigil/signal"
 
@@ -12,33 +12,36 @@ afterEach(() => {
   document.body.innerHTML = ""
 })
 
-const mount = (child: () => Child) => {
+const mount = (child: ServiceFreeChild) => {
   const container = document.createElement("div")
   document.body.append(container)
   disposers.push(renderUnsafe(child, container))
   return container
 }
 
-const DialogDemo = (props: {
-  readonly input: () => Dialog.DialogInput
-  readonly open?: () => boolean
-}) => {
-  const dialog = Dialog.setup(props.input)
-  const handle = useMachine(Dialog.machine, dialog)
-  const open = props.open
-  if (open !== undefined) watch(() => handle.send(Dialog.follow(open())))
-  const api = Dialog.connect(handle, dialog)
-  return (
-    <div>
-      <button bind={api.trigger}>Open</button>
-      <div bind={api.content}>
-        <h2 bind={api.title}>Title</h2>
-        <button bind={api.closeTrigger}>x</button>
-      </div>
-      <p id="outside">outside</p>
-    </div>
-  )
-}
+const DialogDemo = component(
+  (props: {
+    readonly input: () => Dialog.DialogInput
+    readonly open?: () => boolean
+  }) =>
+    Effect.gen(function* () {
+      const dialog = Dialog.setup(props.input)
+      const handle = yield* useMachine(Dialog.machine, dialog)
+      const open = props.open
+      if (open !== undefined) watch(() => handle.send(Dialog.follow(open())))
+      const api = Dialog.connect(handle, dialog)
+      return (
+        <div>
+          <button bind={api.trigger}>Open</button>
+          <div bind={api.content}>
+            <h2 bind={api.title}>Title</h2>
+            <button bind={api.closeTrigger}>x</button>
+          </div>
+          <p id="outside">outside</p>
+        </div>
+      )
+    }),
+)
 
 it.live(
   "a dialog opens, wires ARIA, moves focus in, and Escape returns focus to the trigger",
@@ -121,21 +124,26 @@ it.live("a controlled dialog follows its prop", () =>
 it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
   Effect.gen(function* () {
     const values = ["one", "two", "three"] as const
-    const container = mount(() => {
-      const api = Tabs.connect(useMachine(Tabs.machine, Tabs.setup({ values })))
-      return (
-        <div bind={api.root}>
-          <div bind={api.list}>
+    const TabsDemo = component(() =>
+      Effect.gen(function* () {
+        const api = Tabs.connect(
+          yield* useMachine(Tabs.machine, Tabs.setup({ values })),
+        )
+        return (
+          <div bind={api.root}>
+            <div bind={api.list}>
+              {values.map((value) => (
+                <button bind={api.trigger(value)}>{value}</button>
+              ))}
+            </div>
             {values.map((value) => (
-              <button bind={api.trigger(value)}>{value}</button>
+              <section bind={api.content(value)}>{`panel ${value}`}</section>
             ))}
           </div>
-          {values.map((value) => (
-            <section bind={api.content(value)}>{`panel ${value}`}</section>
-          ))}
-        </div>
-      )
-    })
+        )
+      }),
+    )
+    const container = mount(TabsDemo())
     const tabs = Array.from(
       container.querySelectorAll<HTMLElement>("[role=tab]"),
     )

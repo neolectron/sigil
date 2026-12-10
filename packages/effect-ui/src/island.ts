@@ -1,9 +1,9 @@
 import { Effect, Queue, Stream } from "effect"
 import { Mount } from "effect/ui"
 import type { Command } from "effect/ui"
-import { renderUnsafe } from "sigil/dom"
+import { render as renderDom } from "sigil/dom"
 import { type Accessor, signal } from "sigil/signal"
-import { type Child, component } from "sigil/render"
+import { component, type ServiceFreeChild } from "sigil/render"
 
 /**
  * A sigil island: a fine-grained sigil view mounted on an effect/ui element.
@@ -24,7 +24,7 @@ export const make = <
   render: (
     args: Accessor<Command.ArgsOf<In>>,
     emit: (value: A) => void,
-  ) => Child,
+  ) => ServiceFreeChild,
 ) =>
   Mount.makeStream(
     name,
@@ -33,14 +33,8 @@ export const make = <
       Stream.callback<A>((queue) =>
         Effect.gen(function* () {
           const current = signal(initial)
-          const services = yield* Effect.context<never>()
           const emit = (value: A) => Queue.offerUnsafe(queue, value)
-          const dispose = renderUnsafe(
-            component(() => render(current, emit))(),
-            node,
-            services,
-          )
-          yield* Effect.addFinalizer(() => Effect.sync(dispose))
+          yield* renderDom(component(() => render(current, emit))(), node)
           yield* Stream.runForEach(
             changes as Stream.Stream<Command.ArgsOf<In>>,
             (next) => Effect.sync(() => current.set(next)),

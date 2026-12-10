@@ -1,10 +1,11 @@
-import type { Effect, Scope } from "effect"
-import { mount } from "../render/scoped.ts"
+import { Context, type Effect, type Scope } from "effect"
+import { makeRuntime, mount } from "../render/scoped.ts"
 import {
   type Child,
   type Host,
   type HostNode,
   mountUnsafe,
+  type ServicesOf,
 } from "../render/view.ts"
 
 const svgTags = new Set([
@@ -128,16 +129,28 @@ export const domHost: Host = {
   setProp,
 }
 
-/** Renders into a DOM container under a fresh owner; returns its dispose. */
-export const renderUnsafe = (
-  child: Child,
+/**
+ * Renders into a DOM container under a fresh owner, outside Effect; returns
+ * its dispose. Only for views that need no services: a view whose components
+ * have Effect bodies needs `render`.
+ */
+export const renderUnsafe = <C extends Child>(
+  child: C &
+    ([Exclude<ServicesOf<C>, Scope.Scope>] extends [never]
+      ? unknown
+      : {
+          readonly "needs `render` (a scoped Effect) to provide": Exclude<
+            ServicesOf<C>,
+            Scope.Scope
+          >
+        }),
   container: Node,
-  services?: Parameters<typeof mountUnsafe>[3],
-): (() => void) => mountUnsafe(domHost, child, n(container), services)
+): (() => void) =>
+  mountUnsafe(domHost, child, n(container), makeRuntime(Context.empty()))
 
-/** Renders into a DOM container for the lifetime of the Scope. */
-export const render = <R = never>(
-  child: Child,
+/** Renders into a DOM container for the lifetime of the Scope; requires the view's services. */
+export const render = <C extends Child>(
+  child: C,
   container: Node,
-): Effect.Effect<void, never, Scope.Scope | R> =>
-  mount<R>(domHost, child, n(container))
+): Effect.Effect<void, never, Scope.Scope | ServicesOf<C>> =>
+  mount(domHost, child, n(container))

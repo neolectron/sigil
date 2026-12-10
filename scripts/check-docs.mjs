@@ -52,7 +52,6 @@ const retired = [
     "a controlled prop that sends an event",
   ],
   [/\bmountScoped\b/, "mount"],
-  [/\brenderTree\b(?!Unsafe)/, "renderTreeUnsafe"],
   [
     /import \{[^}]*\broot\b[^}]*\} from "(?:sigil\/signal|\.\.?\/(?:signal\/)?core\.ts)"/,
     "owner from sigil/signal",
@@ -72,6 +71,16 @@ const retired = [
   [/\bTransitionCtx\b|\bCtx</, "StateArgs / TransitionArgs"],
   [/\bRouteApi\b/, "MatchHandle"],
   [/data-scope/, "data-component"],
+  [/\buseService\b/, "`yield* Tag` in a component body"],
+  [
+    /\buseMatch\b/,
+    "the match a page receives: Route.page(route, (match) => …)",
+  ],
+  [
+    /(?<![.\w])fork\(|import \{[^}]*\bfork\b[^}]*\} from "sigil\/signal"/,
+    "`yield* Effect.forkScoped(effect)` in a component body",
+  ],
+  [/\bServicesKey\b/, "the services in a view's type, View<Tag, R>"],
 ]
 const sources = [
   "packages",

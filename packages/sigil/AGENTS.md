@@ -11,44 +11,39 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
 2. **A component runs once**, when its view is built. Put reactive reads inside functions in the markup, in
    `computed`, or in `watch`.
 3. **`use*` functions only work while a view is built** (component body), not in handlers or after an `await`.
-4. **`useMatch(route)` only in that route's component or a component below it.** Elsewhere read
-   `useRouter().matches()` or pass the data down as a prop.
-5. **Async work is an Effect** run by `fork`, `resource`, `action`, a loader or a machine state. Never leave a
-   fiber running outside an owner.
-6. **Services come from one Layer**: provide it to the Effect that calls `render`/`mount`, and pass
-   `services` to `Router.make` so loaders get them. `useService(Tag)` reads one in a view.
+4. **A page reads its own route through the match it receives**: `Route.page(noteRoute, (match) => …)`. There
+   is no way to read another route's data; pass the match (or its data) to child components as a prop.
+5. **Async work is an Effect** yielded in a component body (`resource`, `action`, `useMachine`, `sse`,
+   `fromStream`, `Effect.forkScoped`), a loader or a machine state; it stops when the component is removed.
+6. **Services are checked by the compiler.** A component body that is an Effect reads a service with
+   `yield* Tag`; the view's type `View<Tag, R>` carries it, and `render`, `renderTree`, `renderToString` and
+   `Router.make` (for pages and loaders) require it. Provide one Layer to the Effect that runs them.
+   `renderUnsafe` / `renderTreeUnsafe` take only views that need no service, and JSX only service-free
+   components: build those that need services with `h`, or pass the service as a prop.
 7. **Print URLs from routes** (`noteRoute.href({ params: { id: 1 } })`, `Link to={noteRoute}`), never by hand.
 8. Component behaviour (open/close, focus, keys) goes in a machine with `connect`; markup spreads the parts with
    `bind`.
 
 ## Imports
 
-| Module          | Exports                                                                                                                                                                                                                                                                                                         |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sigil/signal`  | `signal`, `computed`, `watch`, `batch`, `untrack`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`, `selector`, `injectionKey`, `provide`, `inject`, `services`, `ServicesKey`, `useService`, `fork`, `resource`, `action`, `fromStream`                                                                       |
-| `sigil/render`  | `view`, `component`, `element`, `nodes`, `isView`, `Show`, `For`, `mount`, `mountUnsafe`, `withHost`                                                                                                                                                                                                            |
-| `sigil/dom`     | everything in `sigil/render`, plus `h`, `render`, `renderUnsafe`, `domHost`                                                                                                                                                                                                                                     |
-| `sigil/tree`    | `treeHost`, `renderTreeUnsafe`, `renderToString`, `toHtml`, `textOf`, `findAll`, `makeElement`, `makeRoot`                                                                                                                                                                                                      |
-| `sigil/router`  | `Route` (`root`, `make`, `lazy`, `redirect`, `notFound`, `Redirect`, `NotFound`, `printHref`, `parseSearchValue`, `stringifySearchValue`), `Router` (`make`, `defaults`), `History` (`browser`, `memory`), `RouterView`, `RouterProvider`, `RouterKey`, `Outlet`, `Link`, `useMatch`, `useRouter`, `usePending` |
-| `sigil/machine` | `useMachine`, `anatomy`, `Elements`, `makeElements`                                                                                                                                                                                                                                                             |
-| `sigil/sse`     | `events` (a Stream), `sse` (a signal of `AsyncResult`)                                                                                                                                                                                                                                                          |
-| `@sigil/kit`    | `Dialog`, `Tabs`: each has `machine`, `setup`, `connect`, `parts`, its state/event Schemas and options service                                                                                                                                                                                                  |
-| `@sigil/jsx`    | optional JSX runtime (`jsxImportSource: "@sigil/jsx"`); same views, but children are not typed                                                                                                                                                                                                                  |
-| `@sigil/vite`   | `sigil()`: the Vite plugin every app needs (JSX, one copy of `effect`, tree-shaking)                                                                                                                                                                                                                            |
+| Module          | Exports                                                                                                                                                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sigil/signal`  | `signal`, `computed`, `watch`, `batch`, `untrack`, `owner`, `onCleanup`, `getOwner`, `runWithOwner`, `selector`, `injectionKey`, `provide`, `inject`; Effects for a component body: `resource`, `action`, `fromStream`                                                                                                          |
+| `sigil/render`  | `view`, `component`, `element`, `nodes`, `isView`, `Show`, `For`, `mount`, `mountUnsafe`, `makeRuntime`, `withHost`; types `View<Tag, R>`, `ServicesOf`, `ServiceFreeChild`                                                                                                                                                     |
+| `sigil/dom`     | everything in `sigil/render`, plus `h`, `render`, `renderUnsafe`, `domHost`                                                                                                                                                                                                                                                     |
+| `sigil/tree`    | `treeHost`, `renderTree`, `renderTreeUnsafe`, `renderToString` (an Effect), `toHtml`, `textOf`, `findAll`, `makeElement`, `makeRoot`                                                                                                                                                                                            |
+| `sigil/router`  | `Route` (`root`, `make`, `page`, `lazy`, `redirect`, `notFound`, `Redirect`, `NotFound`, `printHref`, `parseSearchValue`, `stringifySearchValue`), `Router` (`make`, `defaults`), `History` (`browser`, `memory`), `RouterView`, `RouterProvider`, `RouterKey`, `Outlet`, `Link`, `useRouter`, `usePending`; type `MatchHandle` |
+| `sigil/machine` | `useMachine`, `anatomy`, `Elements`, `makeElements`                                                                                                                                                                                                                                                                             |
+| `sigil/sse`     | `events` (a Stream), `sse` (a signal of `AsyncResult`)                                                                                                                                                                                                                                                                          |
+| `@sigil/kit`    | `Dialog`, `Tabs`: each has `machine`, `setup`, `connect`, `parts`, its state/event Schemas and options service                                                                                                                                                                                                                  |
+| `@sigil/jsx`    | optional JSX runtime (`jsxImportSource: "@sigil/jsx"`); same views, but children are not typed                                                                                                                                                                                                                                  |
+| `@sigil/vite`   | `sigil()`: the Vite plugin every app needs (JSX, one copy of `effect`, tree-shaking)                                                                                                                                                                                                                                            |
 
 ## A routed page with loader data and a dialog
 
 ```tsx
-// routes.tsx
+// routes.ts: routes describe URLs and loading, not what they render
 export const rootRoute = Route.root({
-  component: () => (
-    <main>
-      <Link to={noteRoute} params={{ id: 1 }}>
-        Note 1
-      </Link>
-      <Outlet />
-    </main>
-  ),
   errorComponent: ({ error, reset }) => (
     <button onClick={reset}>{String(error)}</button>
   ),
@@ -57,36 +52,49 @@ export const noteRoute = Route.make(rootRoute, {
   path: "notes/:id",
   params: { id: Schema.NumberFromString },
   loader: ({ params }) => Notes.use((notes) => notes.get(params.id)),
-  component: Route.lazy(() => import("./NotePage.tsx")), // default export
 })
 
-// NotePage.tsx
-export default function NotePage() {
-  const note = useMatch(noteRoute) // data, params, search, context, setSearch
-  const setup = Dialog.setup({ modal: true })
-  const dialog = Dialog.connect(useMachine(Dialog.machine, setup), setup)
-  return (
-    <section>
-      <h1>{() => note.data().title}</h1>
-      <button bind={dialog.trigger}>Open</button>
-      <div bind={dialog.content}>
-        <h2 bind={dialog.title}>{() => note.data().title}</h2>
-        <button bind={dialog.closeTrigger}>Close</button>
-      </div>
-    </section>
-  )
-}
+// NotePage.tsx: the page receives its route's match (data, params, search, context, setSearch)
+export default (note: Route.MatchHandle<typeof noteRoute>) =>
+  Effect.gen(function* () {
+    const setup = Dialog.setup({ modal: true })
+    const dialog = Dialog.connect(
+      yield* useMachine(Dialog.machine, setup),
+      setup,
+    )
+    return (
+      <section>
+        <h1>{() => note.data().title}</h1>
+        <button bind={dialog.trigger}>Open</button>
+        <div bind={dialog.content}>
+          <h2 bind={dialog.title}>{() => note.data().title}</h2>
+          <button bind={dialog.closeTrigger}>Close</button>
+        </div>
+      </section>
+    )
+  })
 
 // main.tsx
 const App = Layer.effectDiscard(
   Effect.gen(function* () {
-    const services = yield* Effect.context<Notes>()
-    const router = Router.make({
+    const router = yield* Router.make({
       root: rootRoute,
       history: History.browser(),
-      services,
-    })
-    yield* Effect.addFinalizer(() => Effect.sync(() => router.dispose()))
+      pages: [
+        Route.page(rootRoute, () => (
+          <main>
+            <Link to={noteRoute} params={{ id: 1 }}>
+              Note 1
+            </Link>
+            <Outlet />
+          </main>
+        )),
+        Route.page(
+          noteRoute,
+          Route.lazy(() => import("./NotePage.tsx")),
+        ),
+      ],
+    }) // requires Notes: the loader needs it
     yield* render(
       <RouterView router={router} />,
       document.getElementById("app")!,
@@ -96,31 +104,32 @@ const App = Layer.effectDiscard(
 Layer.launch(App).pipe(Effect.runFork)
 ```
 
-A component that reads its own route needs the `: Child` return type when TypeScript reports a circular type.
-
 ## Route options
 
 `path`, `params` and `search` (Schema fields; a search field with a default is left out of URLs), `loaderDeps`,
 `beforeLoad` (redirect with `Route.redirect(href)`, `Route.notFound()`, or return route context), `loader`,
-`component`, `pendingComponent`, `errorComponent`, `notFoundComponent`, `meta` (`title`, `breadcrumb`),
+`pendingComponent`, `errorComponent`, `notFoundComponent`, `meta` (`title`, `breadcrumb`),
 `staleTime`, `preloadStaleTime`, `gcTime`, `pendingMs`, `pendingMinMs`. The router (`useRouter()`) has
 `location`, `matches`, `pending`, `navigate`, `preload`, `invalidate`, `back`, `meta`, `settled`, `dispose`.
 
 ## Errors and their fix
 
-| Message starts with                          | Fix                                                                                       |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `useMatch(/path): that route is not matched` | call it in that route's component or below; elsewhere `useRouter().matches()`             |
-| `useRouter needs a router` (or `Link`, …)    | render under `RouterView` or `RouterProvider`                                             |
-| `useService(Tag): no such service`           | provide its Layer to the Effect that calls `render`, and pass `services` to `Router.make` |
-| `inject(Key): nothing provided it`           | `provide(Key, value)` in a parent, or `injectionKey("Key", default)`                      |
-| `a View was built outside of a renderer`     | build views inside `render`/`mount`, not at module top level                              |
-| `sigil navigation failed` in the console     | a loader, `beforeLoad` or component threw; read the cause below it                        |
+| Message starts with                                                                 | Fix                                                                                  |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `useRouter needs a router` (or `Link`, …)                                           | render under `RouterView` or `RouterProvider`                                        |
+| tsc: `Effect<…, never, Notes>` is not assignable / missing `Notes`                  | provide its Layer to the Effect that calls `render` or `Router.make`                 |
+| tsc: `needs \`render\` (a scoped Effect) to provide`                                | the view needs services: use `render` (or `renderTree`) instead of the `Unsafe` form |
+| `this component's body is an Effect, so it needs an Effect runtime`                 | render with `render` / `mount`, not `renderUnsafe` without a runtime                 |
+| `Router.make: route "/x" loads data but neither it nor a route below it has a page` | add `Route.page(route, …)` for it or a child                                         |
+| `inject(Key): nothing provided it`                                                  | `provide(Key, value)` in a parent, or `injectionKey("Key", default)`                 |
+| `a View was built outside of a renderer`                                            | build views inside `render`/`mount`, not at module top level                         |
+| `sigil navigation failed` in the console                                            | a loader, `beforeLoad` or component threw; read the cause below it                   |
 
 ## Testing
 
 - Signals and owners run without a DOM: `owner((dispose) => …)`, then assert values.
 - Machines: `simulate(machine, events)` from `effect-machine` runs transitions only.
-- Views without a DOM: `renderTreeUnsafe(view)` / `renderToString(view)` and `textOf`, `findAll`.
+- Views without a DOM: `yield* renderTree(view)` / `yield* renderToString(view)` (or `renderTreeUnsafe` for a
+  view that needs no service) and `textOf`, `findAll`.
 - The router runs anywhere with `History.memory(url)`; `yield* router.settled` waits for loaders. Loaders are
   Effects, so `TestClock` drives their delays under `@effect/vitest`.

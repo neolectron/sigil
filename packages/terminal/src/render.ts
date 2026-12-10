@@ -1,5 +1,5 @@
-import { type Context, Effect, Queue, Stream } from "effect"
-import type { Child } from "sigil/render"
+import { Effect, Queue, type Scope, Stream } from "effect"
+import { type Child, makeRuntime, type ServicesOf } from "sigil/render"
 import { renderTreeUnsafe, type TreeFragment } from "sigil/tree"
 import { paint } from "./paint.ts"
 
@@ -100,66 +100,74 @@ export interface Terminal {
  * services of the calling Effect. Raw mode is on while the scope is open;
  * views and the program read keys with `readKeys(stdin)`.
  */
-export const renderTerminal = Effect.fnUntraced(function* <R = never>(
-  child: Child,
+export const renderTerminal: <C extends Child>(
+  child: C,
   options: {
     readonly stdout: TerminalOutput
     readonly stdin?: TerminalInput | undefined
     readonly width?: number | undefined
   },
-) {
-  const services = yield* Effect.context<R>()
-  const { stdout, stdin } = options
-  const width = () => options.width ?? stdout.columns ?? 80
-  const dirty = yield* Queue.sliding<void>(1)
-  let previous: ReadonlyArray<string> = []
-  const resize = () => {
-    previous = []
-    stdout.write("\x1b[2J")
-    Queue.offerUnsafe(dirty, undefined)
-  }
-  yield* Effect.acquireRelease(
-    Effect.sync(() => {
-      stdout.write("\x1b[?1049h\x1b[?25l\x1b[2J")
-      stdout.on?.("resize", resize)
-      if (stdin?.isTTY === true) stdin.setRawMode?.(true)
-      stdin?.resume()
-    }),
-    () =>
+) => Effect.Effect<Terminal, never, Scope.Scope | ServicesOf<C>> =
+  Effect.fnUntraced(function* (
+    child: Child,
+    options: {
+      readonly stdout: TerminalOutput
+      readonly stdin?: TerminalInput | undefined
+      readonly width?: number | undefined
+    },
+  ) {
+    const runtime = makeRuntime(yield* Effect.context<never>())
+    const { stdout, stdin } = options
+    const width = () => options.width ?? stdout.columns ?? 80
+    const dirty = yield* Queue.sliding<void>(1)
+    let previous: ReadonlyArray<string> = []
+    const resize = () => {
+      previous = []
+      stdout.write("\x1b[2J")
+      Queue.offerUnsafe(dirty, undefined)
+    }
+    yield* Effect.acquireRelease(
       Effect.sync(() => {
-        stdout.off?.("resize", resize)
-        if (stdin?.isTTY === true) stdin.setRawMode?.(false)
-        stdin?.pause()
-        stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l")
+        stdout.write("\x1b[?1049h\x1b[?25l\x1b[2J")
+        stdout.on?.("resize", resize)
+        if (stdin?.isTTY === true) stdin.setRawMode?.(true)
+        stdin?.resume()
       }),
-  )
-  const { root, dispose } = renderTreeUnsafe(child, {
-    onChange: () => Queue.offerUnsafe(dirty, undefined),
-    services: services as Context.Context<never>,
-  })
-  yield* Effect.addFinalizer(() => Effect.sync(dispose))
-  const draw = () => {
-    const lines = paint(root, width()).slice(
-      0,
-      stdout.rows ?? Number.POSITIVE_INFINITY,
+      () =>
+        Effect.sync(() => {
+          stdout.off?.("resize", resize)
+          if (stdin?.isTTY === true) stdin.setRawMode?.(false)
+          stdin?.pause()
+          stdout.write("\x1b[0m\x1b[?25h\x1b[?1049l")
+        }),
     )
-    let out = ""
-    lines.forEach((line, i) => {
-      if (line !== previous[i]) out += `\x1b[${i + 1};1H${line}\x1b[K`
+    const { root, dispose } = renderTreeUnsafe(child, {
+      onChange: () => Queue.offerUnsafe(dirty, undefined),
+      runtime,
     })
-    if (lines.length < previous.length)
-      out += `\x1b[${lines.length + 1};1H\x1b[J`
-    previous = lines
-    if (out !== "") stdout.write(out)
-  }
-  draw()
-  yield* Queue.take(dirty).pipe(
-    Effect.andThen(Effect.sync(draw)),
-    Effect.forever,
-    Effect.forkScoped,
-  )
-  return {
-    frame: () => paint(root, width(), { ansi: false }),
-    root,
-  } satisfies Terminal
-})
+    yield* Effect.addFinalizer(() => Effect.sync(dispose))
+    const draw = () => {
+      const lines = paint(root, width()).slice(
+        0,
+        stdout.rows ?? Number.POSITIVE_INFINITY,
+      )
+      let out = ""
+      lines.forEach((line, i) => {
+        if (line !== previous[i]) out += `\x1b[${i + 1};1H${line}\x1b[K`
+      })
+      if (lines.length < previous.length)
+        out += `\x1b[${lines.length + 1};1H\x1b[J`
+      previous = lines
+      if (out !== "") stdout.write(out)
+    }
+    draw()
+    yield* Queue.take(dirty).pipe(
+      Effect.andThen(Effect.sync(draw)),
+      Effect.forever,
+      Effect.forkScoped,
+    )
+    return {
+      frame: () => paint(root, width(), { ansi: false }),
+      root,
+    } satisfies Terminal
+  })

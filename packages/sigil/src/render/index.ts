@@ -11,10 +11,12 @@ export {
   nodes,
   type Only,
   type Props,
+  type ServiceFreeChild,
+  type ServicesOf,
   Show,
   type TagOf,
   view,
   type View,
   withHost,
 } from "./view.ts"
-export { mount } from "./scoped.ts"
+export { makeRuntime, mount } from "./scoped.ts"

@@ -39,18 +39,17 @@ The machine was shared with other work. **Treat gaps under 10% as noise**; media
 | Click → page after 400 ms hover (data 300 ms)  | **3 ms**                               | 331 ms                        | 310 ms                         | 305 ms                   | [routing.ts](../bench/vs/routing.ts)                                             |
 | While a slow page loads (default)              | old page, pending at 1 s               | new page, "Loading…" at once  | old page, pending added at 1 s | old page, no indicator   | [routing.ts](../bench/vs/routing.ts)                                             |
 | Types: `div` inside `ul`                       | **caught**                             | compiles                      | compiles                       | compiles                 | [types.ts](../bench/vs/types.ts), [types.solid.tsx](../bench/vs/types.solid.tsx) |
-| Types: missing route param                     | caught (fixed: `Link` used to compile) | caught                        | caught                         | caught (`paths.items()`) | same                                                                             |
+| Types: missing route param                     | caught                                 | caught                        | caught                         | caught (`paths.items()`) | same                                                                             |
 | Types: wrong param / search type               | caught                                 | caught                        | caught                         | caught                   | same                                                                             |
-| Types: dependency never provided               | compiles                               | **caught** (mount Layer)      | **caught** (router context)    | compiles                 | same                                                                             |
+| Types: dependency never provided               | **caught** (`render`, `Router.make`)   | **caught** (mount Layer)      | **caught** (router context)    | compiles                 | same                                                                             |
+| Types: route data read outside its route       | **caught** (a page gets its own match) | prevented (route as props)    | compiles                       | compiles                 | same                                                                             |
 
 **Where sigil loses.** Solid 2 renders and creates rows fastest of the four (its compiler clones templates),
 holds the least heap on the table, and ships the smallest routed app: sigil's two-route app carries Effect and
 Schema (37.6 kB against 22.4 kB). effect/ui and React keep far less memory per dynamic text node (2.8–2.9 MB
-against 6.4 MB per 10 000). effect/ui and TanStack check at compile time that a dependency is provided; sigil
-does not. And sigil's `Link` lets you forget a route's `params` (the type test in `LinkProps` treats a
-required argument as optional; `route.href()` does catch it). **Where it wins:** the smallest bundles for apps
-that don't route, the fastest cold start on small apps, one function re-run per change, the only `ul`/`li`
-content-model check, and the only router that preloads on hover by default.
+against 6.4 MB per 10 000). **Where it wins:** the smallest bundles for apps that don't route, the fastest cold
+start on small apps, one function re-run per change, the only `ul`/`li` content-model check, services checked
+at compile time like effect/ui's, and the only router that preloads on hover by default.
 
 ## Rerun
 
@@ -164,14 +163,15 @@ of sigil's default: every hover fetches, including links never clicked.
 A caught mistake carries `@ts-expect-error` in [types.ts](../bench/vs/types.ts) or
 [types.solid.tsx](../bench/vs/types.solid.tsx); `tsc --noEmit` passing proves every row.
 
-| mistake                   | sigil                               | effect/ui            | TanStack + React                                | Solid 2                                                 |
-| ------------------------- | ----------------------------------- | -------------------- | ----------------------------------------------- | ------------------------------------------------------- |
-| `div` inside `ul`         | caught                              | compiles             | compiles                                        | compiles                                                |
-| text inside `input`       | caught                              | caught               | compiles, throws when rendered                  | compiles                                                |
-| missing route param       | caught (`Link` fixed, see findings) | caught               | caught                                          | `paths.items()`: caught; `href={paths.items}`: compiles |
-| wrong param / search type | caught                              | caught               | caught                                          | caught                                                  |
-| route that doesn't exist  | n/a (routes are values)             | caught               | caught                                          | caught                                                  |
-| dependency never provided | compiles, fails at build            | caught (mount Layer) | router context: caught; React context: compiles | compiles, throws when built                             |
+| mistake                   | sigil                              | effect/ui            | TanStack + React                                | Solid 2                                                 |
+| ------------------------- | ---------------------------------- | -------------------- | ----------------------------------------------- | ------------------------------------------------------- |
+| `div` inside `ul`         | caught                             | compiles             | compiles                                        | compiles                                                |
+| text inside `input`       | caught                             | caught               | compiles, throws when rendered                  | compiles                                                |
+| missing route param       | caught                             | caught               | caught                                          | `paths.items()`: caught; `href={paths.items}`: compiles |
+| wrong param / search type | caught                             | caught               | caught                                          | caught                                                  |
+| route that doesn't exist  | n/a (routes are values)            | caught               | caught                                          | caught                                                  |
+| dependency never provided | caught (`render`, `Router.make`)   | caught (mount Layer) | router context: caught; React context: compiles | compiles, throws when built                             |
+| route data outside route  | caught (a page gets its own match) | n/a (route as props) | compiles, throws at runtime                     | compiles, reads `undefined`                             |
 
 ## 7. Code size
 
@@ -196,7 +196,7 @@ Read from docs and source, not benchmarked.
 | Ecosystem size       | none                                | small, new                                         | largest                                   | medium                                     |
 | Maturity             | proof of concept                    | unstable (4.2.0)                                   | production                                | 2.0 released recently                      |
 | Typed errors         | `AsyncResult<A, E>`, loader `E`     | typed Query and Command errors                     | thrown, `unknown`                         | thrown, `<Errored>` untyped                |
-| Dependency injection | one Layer at mount, unchecked       | Layers per component, checked                      | typed router context, React context       | context, checked at runtime                |
+| Dependency injection | one Layer at mount, checked         | Layers per component, checked                      | typed router context, React context       | context, checked at runtime                |
 | Cancellation         | fiber interruption everywhere       | fiber interruption                                 | `AbortController` given to loaders        | superseded async computations, `onCleanup` |
 
 ## What sigil takes from whom

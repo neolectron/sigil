@@ -3,8 +3,9 @@ import { Effect, Layer } from "effect"
 import { KeyValueStore } from "effect/persistence"
 import { expect } from "vitest"
 import { render } from "sigil/dom"
-import { History, Router, RouterView } from "sigil/router"
-import { rootRoute } from "../src/routes.ts"
+import { History, Route, Router, RouterView } from "sigil/router"
+import { rootRoute, todosRoute } from "../src/routes.ts"
+import { TodoPage } from "../src/TodoPage.ts"
 import { Todos } from "../src/Todos.ts"
 
 const type = (input: HTMLInputElement, value: string) => {
@@ -18,9 +19,11 @@ it.live("adds, completes and filters todos through the URL", () =>
     document.body.append(container)
     yield* Effect.addFinalizer(() => Effect.sync(() => container.remove()))
     const history = History.memory("/")
-    const services = yield* Effect.context<Todos>()
-    const router = Router.make({ root: rootRoute, history, services })
-    yield* Effect.addFinalizer(() => Effect.sync(() => router.dispose()))
+    const router = yield* Router.make({
+      root: rootRoute,
+      history,
+      pages: [Route.page(todosRoute, TodoPage)],
+    })
     yield* render(RouterView({ router }), container)
     yield* router.settled
     const input = container.querySelector<HTMLInputElement>(".new-todo")!

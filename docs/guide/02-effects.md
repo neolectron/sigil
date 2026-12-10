@@ -1,36 +1,40 @@
 # Effects
 
-The signal graph is synchronous. Everything async is an Effect, started under an owner and interrupted with
-it. The Effect services come from the app's Layer, given once to `render`.
+The signal graph is synchronous. Everything async is an Effect, tied to the component that started it and
+interrupted when it is removed. A component's body may itself be an Effect: it reads services with `yield*`,
+and those services become part of the view's type, `View<Tag, R>`. `render` requires them, so a missing
+service is a type error, not a runtime one.
 
 ```ts snippets/effects.test.ts
-const Greeting = component((props: { readonly name: Accessor<string> }) => {
-  const greeting = resource(props.name, (name) =>
-    Greeter.use((greeter) => greeter.greet(name)),
-  )
-  const save = action((name: string) =>
-    Greeter.use((greeter) => greeter.greet(`${name}!`)),
-  )
-  fork(Effect.logInfo("Greeting mounted"))
+const Greeting = component((props: { readonly name: Accessor<string> }) =>
+  Effect.gen(function* () {
+    const greeter = yield* Greeter
+    const greeting = yield* resource(props.name, greeter.greet)
+    const save = yield* action((name: string) => greeter.greet(`${name}!`))
+    yield* Effect.forkScoped(Effect.logInfo("Greeting mounted"))
 ```
 
-|                       | Use it for                                      | When it stops                                                               |
-| --------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `resource(key, load)` | data that depends on signals                    | a new key interrupts the old load; the old value stays with `waiting: true` |
-| `action(fn)`          | something the user triggers                     | a new `run` interrupts the previous one; `pending()` while running          |
-| `fork(effect)`        | anything else: logging, polling, a subscription | the owner reruns or is disposed                                             |
-| `useService(Tag)`     | calling a service from a handler                | —                                                                           |
+|                              | Use it for                                      | When it stops                                                               |
+| ---------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
+| `yield* resource(key, load)` | data that depends on signals                    | a new key interrupts the old load; the old value stays with `waiting: true` |
+| `yield* action(fn)`          | something the user triggers                     | a new `run` interrupts the previous one; `pending()` while running          |
+| `yield* Effect.forkScoped`   | anything else: logging, polling, a subscription | the component is removed (its Scope closes)                                 |
+| `yield* Tag`                 | a service, used in handlers or passed down      | —                                                                           |
+
+The body runs synchronously when the view is built: it must not wait. Load data with `resource`.
 
 Values are `AsyncResult`s from `effect/reactivity`:
 
 ```ts snippets/effects.test.ts
-  return h.div(
-    h.p(() => AsyncResult.getOrElse(greeting(), () => "loading…")),
+    return h.div(
+      h.p(() => AsyncResult.getOrElse(greeting(), () => "loading…")),
 ```
 
-Rendering is an Effect too. `render` provides its services to every fork, resource and action below, and
-disposes the view when the Scope closes:
+Rendering is an Effect too. `render` requires the services of every component below, provides them to their
+bodies, and disposes the view when the Scope closes:
 
 ```ts snippets/effects.test.ts
 yield * render(Greeting({ name }), container)
 ```
+
+`renderUnsafe` takes only views that need no service; giving it `Greeting()` is a type error.
