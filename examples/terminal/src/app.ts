@@ -9,10 +9,10 @@ import { fork, fromStream, type Signal, signal } from "sigil/signal"
 export const panels = ["Overview", "CPU", "Todos"] as const
 
 const tabKeys: Record<string, Tabs.TabsEvent> = {
-  ArrowRight: { _tag: "Move", by: "next" },
-  ArrowLeft: { _tag: "Move", by: "previous" },
-  Home: { _tag: "Move", by: "first" },
-  End: { _tag: "Move", by: "last" },
+  ArrowRight: Tabs.TabsEvent.Move({ by: "next" }),
+  ArrowLeft: Tabs.TabsEvent.Move({ by: "previous" }),
+  Home: Tabs.TabsEvent.Move({ by: "first" }),
+  End: Tabs.TabsEvent.Move({ by: "last" }),
 }
 
 const bars = "▁▂▃▄▅▆▇█"
@@ -41,7 +41,7 @@ interface Todo {
  * is bound to each panel box, so its `hidden` decides what is painted.
  */
 export const App = component((props: { readonly keys: Stream.Stream<Key> }) => {
-  const tabs = useMachine(Tabs.machine, { values: panels })
+  const tabs = useMachine(Tabs.machine, Tabs.setup({ values: panels }))
   const api = Tabs.connect(tabs)
   const uptime = fromStream(Stream.fromSchedule(Schedule.spaced("1 second")), 0)
   const cpu = fromStream(

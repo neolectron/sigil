@@ -136,13 +136,15 @@ describe("kit machines in the terminal", () => {
   const panels = ["One", "Two", "Three"]
   const App = component(
     (props: { readonly keys: Stream.Stream<{ readonly key: string }> }) => {
-      const tabs = useMachine(Tabs.machine, { values: panels })
+      const tabs = useMachine(Tabs.machine, Tabs.setup({ values: panels }))
       const api = Tabs.connect(tabs)
       fork(
         Stream.runForEach(props.keys, ({ key }) =>
           Effect.sync(() => {
-            if (key === "ArrowRight") tabs.send({ _tag: "Move", by: "next" })
-            if (key === "ArrowLeft") tabs.send({ _tag: "Move", by: "previous" })
+            if (key === "ArrowRight")
+              tabs.send(Tabs.TabsEvent.Move({ by: "next" }))
+            if (key === "ArrowLeft")
+              tabs.send(Tabs.TabsEvent.Move({ by: "previous" }))
           }),
         ),
       )

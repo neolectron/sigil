@@ -76,9 +76,10 @@ terminal without changes.
 ## The same machine everywhere
 
 `Tabs.machine` and `Tabs.connect` from `@sigil/kit` are used unchanged by the DOM examples, the React example,
-the effect/ui example and the terminal example. `connect` takes a `Machine.Handle`
-([machine.ts](../../packages/sigil/src/machine/machine.ts)): `state()`, `send`, `matches`, `actor`. Each
-adapter only decides how `state()` becomes reactive:
+the effect/ui example and the terminal example. The machines are `effect-machine` machines; `connect` takes a
+`Handle` ([machine.ts](../../packages/sigil/src/machine/machine.ts)): `state()`, `send`, `matches`, `actor`,
+`elements`. Each adapter spawns the actor with `Kit.setup(...)` and only decides how `state()` becomes
+reactive:
 
 | Renderer  | `state()` is                                   |
 | --------- | ---------------------------------------------- |
@@ -98,18 +99,18 @@ adapter only decides how `state()` becomes reactive:
   the kit calls `preventDefault` exactly when it sends. Event descriptors next to callbacks would remove the trick.
 - **Prop naming is per framework.** DOM bags (`tabindex`, `class`) need `normalizeProps` for React (`tabIndex`,
   `className`), as in zag.
-- **Schema duplication.** effect/ui needs Schemas for Model, messages and command args, so machine state and
-  event types were written twice. Shipping Schemas with kit machines would fix it.
+- **Schema duplication** (fixed by moving to effect-machine). effect/ui needs Schemas for Model, messages and
+  command args, so machine state and event types used to be written twice. effect-machine states and events
+  are Schemas, and the kit exports them.
 - **Event types must be renderer-neutral.** `Tabs` `onKeyDown` now takes `{ key, preventDefault }`, which a DOM
   event, a React synthetic event and a terminal key all satisfy.
-- **StrictMode double mounts** start a machine twice in dev; the React binding stops on cleanup and restarts,
-  and takes DOM ids from `useId()` so they survive the restart. Splitting `startUnsafe` into create and run would
-  let effects start only after mount.
+- **StrictMode double mounts** start an actor twice in dev; the React binding stops it on cleanup and spawns
+  again, and takes DOM ids from `useId()` so they survive the restart.
 
 ## Suggested core changes (collected from the adapters, not made yet)
 
 1. `Host.commit?()` called once per signal flush (terminal batching, effect/ui-like hosts).
-2. `Machine.create` (pure) + `Machine.run` instead of one `startUnsafe`.
-3. Kit `connect` returns event descriptors next to callbacks; kit exports Schemas for states and events.
-4. `Elements.element` abstracted, so focus/dismiss effects can target non-DOM hosts.
-5. Export the machine's element-id format.
+2. Kit `connect` returns event descriptors next to callbacks (the kit now exports Schemas for states and
+   events, via effect-machine).
+3. `Elements.get` abstracted, so focus/dismiss effects can target non-DOM hosts.
+4. Export the element-id format (`makeElements` is exported; the `${base}:${part}` shape is not documented as stable).

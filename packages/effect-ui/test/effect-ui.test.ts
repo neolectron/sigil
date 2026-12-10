@@ -9,32 +9,23 @@ import { h as sh } from "sigil/dom"
 import { onCleanup } from "sigil/signal"
 import { Island, MachineBinding } from "../src/index.ts"
 
-const TabsEvent = Schema.Union([
-  Schema.TaggedStruct("Select", { value: Schema.String }),
-  Schema.TaggedStruct("Move", {
-    by: Schema.Literals(["next", "previous", "first", "last"]),
-  }),
-])
-const TabsState = Schema.TaggedStruct("Ready", { value: Schema.String })
-const TabsBinding = MachineBinding.make(Tabs.machine, {
-  name: "Tabs",
-  event: TabsEvent,
-})
+const TabsBinding = MachineBinding.make(Tabs.machine, "tabs")
 
 const values = ["one", "two", "three"]
+const tabsSetup = Tabs.setup({ values })
 const TabsMessage = UiSchema.TaggedEnum({
-  ChangedTabs: { state: TabsState },
-  SentTabs: { events: Schema.Array(TabsEvent) },
+  ChangedTabs: { state: Tabs.TabsState },
+  SentTabs: { events: Schema.Array(Tabs.TabsEvent) },
 })
 
 const TabsPanel = Html.component({
   name: "TabsPanel",
   props: Schema.Struct({ id: Schema.String }),
-  model: Schema.Struct({ tabs: TabsState }),
+  model: Schema.Struct({ tabs: Tabs.TabsState }),
   message: TabsMessage,
 })
   .make({
-    init: () => ({ tabs: TabsBinding.initial({ values }) }),
+    init: () => ({ tabs: Tabs.TabsState.Ready(tabsSetup.input) }),
     update: {
       ChangedTabs: ($, { state }) => $.evolve({ tabs: state }),
       SentTabs: ($, { events }) => $.run(TabsBinding.send(events)),
@@ -45,7 +36,6 @@ const TabsPanel = Html.component({
     view: (h, model) => {
       const { handle, spread } = TabsBinding.view({
         state: model.tabs,
-        input: { values },
         id: h.props.id,
         sent: (events) => TabsMessage.SentTabs({ events }),
       })
@@ -66,7 +56,7 @@ const TabsPanel = Html.component({
   })
   .pipe(
     Component.provide((props: { readonly id: string }) =>
-      TabsBinding.layer({ values }, props.id),
+      TabsBinding.layer(tabsSetup, props.id),
     ),
   )
 
@@ -93,6 +83,8 @@ layer(TestHost.layer(), { buildPerTest: true })("machine binding", (it) => {
 
 const IslandMessage = UiSchema.TaggedEnum({
   ClickedIsland: { count: Schema.Number },
+  ClickedStepFive: {},
+  ClickedHide: {},
 })
 const disposed: Array<string> = []
 const Counter = Island.make(
@@ -115,20 +107,35 @@ const Counter = Island.make(
 
 const Host = Html.component({
   name: "Host",
-  props: Schema.Struct({ show: Schema.Boolean, step: Schema.Number }),
-  model: Schema.Struct({ clicks: Schema.Number }),
+  model: Schema.Struct({
+    clicks: Schema.Number,
+    step: Schema.Number,
+    show: Schema.Boolean,
+  }),
   message: IslandMessage,
 }).make({
-  init: () => ({ clicks: 0 }),
-  update: { ClickedIsland: ($, { count }) => $.evolve({ clicks: count }) },
+  init: () => ({ clicks: 0, step: 1, show: true }),
+  update: {
+    ClickedIsland: ($, { count }) => $.evolve({ clicks: count }),
+    ClickedStepFive: ($) => $.evolve({ step: 5 }),
+    ClickedHide: ($) => $.evolve({ show: false }),
+  },
   view: (h, model) =>
     h.div.children(
       h.p.class("clicks").children(`clicks ${model.clicks}`),
-      h.props.show &&
+      h.button
+        .class("step-five")
+        .on("click", IslandMessage.ClickedStepFive())
+        .children("step 5"),
+      h.button
+        .class("hide")
+        .on("click", IslandMessage.ClickedHide())
+        .children("hide"),
+      model.show &&
         h.div
           .class("island")
           .onMount(
-            Counter({ step: h.props.step }).pipe(
+            Counter({ step: model.step }).pipe(
               Mount.map((count) => IslandMessage.ClickedIsland({ count })),
             ),
           ),
@@ -142,16 +149,14 @@ describe("island binding", () => {
       Effect.gen(function* () {
         const container = document.createElement("div")
         document.body.append(container)
-        const root = yield* BrowserHost.mountEffect(
-          Host,
-          { show: true, step: 1 },
-          container,
-        )
+        yield* BrowserHost.mountEffect(Host, {}, container)
+        const click = (selector: string) =>
+          (container.querySelector(selector) as HTMLButtonElement).click()
         yield* Effect.sleep("10 millis")
         const button = container.querySelector(".island button")
         assert.strictEqual(button?.textContent, "step 1")
 
-        root.setProps({ show: true, step: 5 })
+        click(".step-five")
         yield* Effect.sleep("10 millis")
         assert.strictEqual(button?.textContent, "step 5")
         assert.strictEqual(container.querySelector(".island button"), button)
@@ -170,7 +175,7 @@ describe("island binding", () => {
           "clicks 10",
         )
 
-        root.setProps({ show: false, step: 5 })
+        click(".hide")
         yield* Effect.sleep("10 millis")
         assert.isNull(container.querySelector(".island"))
         assert.deepStrictEqual(disposed, ["counter"])
@@ -178,37 +183,25 @@ describe("island binding", () => {
   )
 })
 
-const DialogEvent = Schema.Union([
-  Schema.TaggedStruct("Open", {}),
-  Schema.TaggedStruct("Close", {}),
-  Schema.TaggedStruct("Toggle", {}),
-  Schema.TaggedStruct("Dismiss", {
-    reason: Schema.Literals(["escape", "outside"]),
-  }),
-])
-const DialogState = Schema.Union([
-  Schema.TaggedStruct("Closed", {}),
-  Schema.TaggedStruct("Open", {}),
-])
-const DialogBinding = MachineBinding.make(Dialog.machine, {
-  name: "Dialog",
-  event: DialogEvent,
-})
+const DialogBinding = MachineBinding.make(Dialog.machine, "dialog")
 const openChanges: Array<boolean> = []
+const dialogSetup = Dialog.setup({
+  onOpenChange: (open) => openChanges.push(open),
+})
 
 const DialogMessage = UiSchema.TaggedEnum({
-  ChangedDialog: { state: DialogState },
-  SentDialog: { events: Schema.Array(DialogEvent) },
+  ChangedDialog: { state: Dialog.DialogState },
+  SentDialog: { events: Schema.Array(Dialog.DialogEvent) },
 })
 
 const ConfirmDialog = Html.component({
   name: "ConfirmDialog",
   props: Schema.Struct({ id: Schema.String }),
-  model: Schema.Struct({ dialog: DialogState }),
+  model: Schema.Struct({ dialog: Dialog.DialogState }),
   message: DialogMessage,
 })
   .make({
-    init: () => ({ dialog: DialogBinding.initial({}) }),
+    init: () => ({ dialog: Dialog.DialogState.Closed }),
     update: {
       ChangedDialog: ($, { state }) => $.evolve({ dialog: state }),
       SentDialog: ($, { events }) => $.run(DialogBinding.send(events)),
@@ -219,11 +212,10 @@ const ConfirmDialog = Html.component({
     view: (h, model) => {
       const { handle, spread } = DialogBinding.view({
         state: model.dialog,
-        input: {},
         id: h.props.id,
         sent: (events) => DialogMessage.SentDialog({ events }),
       })
-      const dialog = Dialog.connect(handle)
+      const dialog = Dialog.connect(handle, dialogSetup)
       return h.div.children(
         spread(h.button, dialog.trigger()).children("Open"),
         spread(h.div, dialog.content()).children(
@@ -235,24 +227,26 @@ const ConfirmDialog = Html.component({
   })
   .pipe(
     Component.provide((props: { readonly id: string }) =>
-      DialogBinding.layer(
-        { onOpenChange: (open) => openChanges.push(open) },
-        props.id,
-      ),
+      DialogBinding.layer(dialogSetup, props.id),
     ),
   )
 
+const DialogHostMessage = UiSchema.TaggedEnum({ ClickedHide: {} })
+
 const DialogHost = Html.component({
   name: "DialogHost",
-  props: Schema.Struct({ show: Schema.Boolean }),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ show: Schema.Boolean }),
+  message: DialogHostMessage,
 }).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
+  init: () => ({ show: true }),
+  update: { ClickedHide: ($) => $.evolve({ show: false }) },
+  view: (h, model) =>
     h.div.children(
-      h.props.show && ConfirmDialog(h, { props: { id: "confirm" } }),
+      h.button
+        .class("hide")
+        .on("click", DialogHostMessage.ClickedHide())
+        .children("hide"),
+      model.show && ConfirmDialog(h, { props: { id: "confirm" } }),
     ),
 })
 
@@ -263,11 +257,7 @@ describe("machine binding with real DOM", () => {
       Effect.gen(function* () {
         const container = document.createElement("div")
         document.body.append(container)
-        const root = yield* BrowserHost.mountEffect(
-          DialogHost,
-          { show: true },
-          container,
-        )
+        yield* BrowserHost.mountEffect(DialogHost, {}, container)
         yield* Effect.sleep("10 millis")
         const trigger = document.getElementById(
           "confirm:trigger",
@@ -293,10 +283,12 @@ describe("machine binding with real DOM", () => {
         trigger.click()
         yield* Effect.sleep("10 millis")
         assert.deepStrictEqual(openChanges, [true, false, true])
-        root.setProps({ show: false })
+        ;(container.querySelector(".hide") as HTMLButtonElement).click()
         yield* Effect.sleep("10 millis")
         assert.isNull(document.getElementById("confirm:content"))
-        assert.deepStrictEqual(openChanges, [true, false, true, false])
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+        yield* Effect.sleep("10 millis")
+        assert.deepStrictEqual(openChanges, [true, false, true])
       }).pipe(Effect.scoped),
   )
 })

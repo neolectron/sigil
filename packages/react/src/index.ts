@@ -1,4 +1,9 @@
-import { Context } from "effect"
+import { Context, Effect } from "effect"
+import {
+  type ActorRef,
+  Machine as EffectMachine,
+  type MachineType,
+} from "effect-machine"
 import {
   type HTMLAttributes,
   type ReactNode,
@@ -10,14 +15,21 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react"
-import { Machine } from "sigil/machine"
+import {
+  Elements,
+  type Handle,
+  makeElements,
+  type Tagged,
+  type UseMachineOptions,
+} from "sigil/machine"
 import { type Accessor, owner, untrack, watch } from "sigil/signal"
 
 /**
- * React adapter for sigil: signals and machines become external stores read
- * through `useSyncExternalStore`, and the kit's DOM-flavoured prop bags are
+ * React adapter for sigil: signals and effect-machine actors become external
+ * stores read through `useSyncExternalStore`, and the kit's DOM-flavoured prop bags are
  * renamed to React props by `normalizeProps`.
  */
 
@@ -60,87 +72,89 @@ export const useSignal = <A>(accessor: Accessor<A>): A => {
   return useSyncExternalStore(store.subscribe, store.get, store.get)
 }
 
-interface Running<S extends Machine.Tagged, E extends Machine.Tagged, P> {
-  readonly actor: Machine.Actor<S, E, P>
-  readonly stop: () => void
-  stopped: boolean
-}
-
-const shallowEqual = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) return true
-  if (
-    typeof a !== "object" ||
-    typeof b !== "object" ||
-    a === null ||
-    b === null
-  )
-    return false
-  const keys = Object.keys(a)
-  if (keys.length !== Object.keys(b).length) return false
-  return keys.every((key) =>
-    Object.is(
-      (a as Record<string, unknown>)[key],
-      (b as Record<string, unknown>)[key],
-    ),
-  )
-}
+/** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
+/* eslint-disable typescript/no-explicit-any -- schema-definition and output slots vary per machine */
+type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
+  S,
+  E,
+  R,
+  any,
+  any,
+  I,
+  any
+>
+/* eslint-enable typescript/no-explicit-any */
 
 /**
- * Runs a machine for the component's lifetime and returns the handle the
- * kit's `connect` functions take. StrictMode's dev remount stops it and starts
- * a fresh one; `input` changes are pushed with `setProps` (controlled props).
+ * Runs an effect-machine actor for the component's lifetime and returns the
+ * handle the kit's `connect` functions take. Options are sigil's
+ * (`input`, `provide`, `id`, `name`); the actor runs with the
+ * `SigilProvider` services, `options.provide` and its `Elements`, whose
+ * ids come from `useId()`. StrictMode's dev remount stops the actor and
+ * starts a fresh one. Controlled props are events: send them from a
+ * `useEffect`, such as `Dialog.follow(open)`.
  */
 export const useMachine = <
-  S extends Machine.Tagged,
-  E extends Machine.Tagged,
-  P,
-  I,
+  S extends Tagged,
+  E extends Tagged,
   R,
+  I = void,
+  P = never,
 >(
-  machine: Machine.Machine<S, E, P, I, R>,
-  input: I,
-  options?: Machine.StartOptions,
-): Machine.Handle<S, E, P> => {
-  const services = useContext(ServicesContext) as Context.Context<R>
-  const id = useId()
-  const start = (): Running<S, E, P> => {
-    const started = Machine.startUnsafe(machine, input, services, {
-      id,
-      ...options,
-    })
-    const running: Running<S, E, P> = {
-      actor: started.actor,
-      stopped: false,
-      stop: () => {
-        running.stopped = true
-        started.stop()
-      },
-    }
-    return running
-  }
-  const ref = useRef<Running<S, E, P> | null>(null)
-  ref.current ??= start()
+  machine: AnyMachine<S, E, R, I>,
+  options: UseMachineOptions<I, P> = {},
+): Handle<S, E> => {
+  const services = useContext(ServicesContext)
+  const reactId = useId()
+  const [elements] = useState(() =>
+    makeElements(options.name ?? "machine", options.id ?? reactId),
+  )
+  const start = (): ActorRef<S, E> =>
+    Effect.runSyncWith(
+      Context.add(
+        Context.merge(
+          services,
+          (options.provide ?? Context.empty()) as Context.Context<never>,
+        ),
+        Elements,
+        elements,
+      ) as Context.Context<R>,
+    )(
+      Effect.gen(function* () {
+        const actor = yield* EffectMachine.spawn(
+          machine as AnyMachine<S, E, R, void>,
+          { input: options.input } as never,
+        )
+        yield* actor.start
+        return actor
+      }),
+    )
+  const ref = useRef<{ actor: ActorRef<S, E>; stopped: boolean } | null>(null)
+  ref.current ??= { actor: start(), stopped: false }
   const [, restarted] = useReducer((n: number) => n + 1, 0)
   useLayoutEffect(() => {
     if (ref.current!.stopped) {
-      ref.current = start()
+      ref.current = { actor: start(), stopped: false }
       restarted()
     }
-    return ref.current!.stop
+    const running = ref.current!
+    return () => {
+      running.stopped = true
+      running.actor.client.stop()
+    }
   }, [])
   const { actor } = ref.current
-  const previous = useRef(input)
-  useLayoutEffect(() => {
-    if (shallowEqual(previous.current, input)) return
-    previous.current = input
-    actor.setProps(machine.props(input))
-  })
-  const state = useSyncExternalStore(actor.subscribe, actor.state, actor.state)
+  const state = useSyncExternalStore(
+    actor.client.subscribe,
+    actor.client.getSnapshot,
+    actor.client.getSnapshot,
+  )
   return {
     state: () => state,
-    send: actor.send,
-    actor,
+    send: actor.client.send,
     matches: (...tags) => tags.includes(state._tag as S["_tag"]),
+    actor,
+    elements,
   }
 }
 

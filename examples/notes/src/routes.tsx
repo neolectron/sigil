@@ -17,6 +17,9 @@ export const rootRoute = Route.root({
     return (
       <div class={styles.app}>
         <div
+          role="progressbar"
+          aria-label="Loading the next page"
+          aria-busy={() => (pending() ? "true" : "false")}
           class={() => (pending() ? styles.progressActive : styles.progress)}
           data-active={() => (pending() ? "true" : "false")}
         />
@@ -39,7 +42,7 @@ export const rootRoute = Route.root({
               Admin
             </Link>
           </nav>
-          <span class={styles.crumbs}>
+          <nav aria-label="Breadcrumb" class={styles.crumbs}>
             {() =>
               router
                 .meta()
@@ -47,7 +50,7 @@ export const rootRoute = Route.root({
                 .filter(Boolean)
                 .join(" / ")
             }
-          </span>
+          </nav>
         </header>
         <main>
           <Outlet />

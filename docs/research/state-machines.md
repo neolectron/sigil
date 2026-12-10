@@ -14,6 +14,13 @@ Web search was unavailable in this session (search API key rejected). Repos were
 and GitHub search APIs instead. Ark UI and XState v5 details come from prior knowledge of their public APIs, not from
 a fresh read; bundle sizes are approximate.
 
+
+> **Update (2026-12-10).** sigil now uses `effect-machine` (cevr) instead of its own interpreter, at the
+> user's request. The zag-style split described below remains: machines are effect-machine machines, and
+> `sigil/machine` provides `useMachine`, `Handle`, `Elements` and `anatomy`. See
+> [design.md §3](../design.md#3-machines-zags-split-effect-machines-lifetimes) and
+> [findings.md](../findings.md).
+
 ## TL;DR
 
 - zag's real value is the **split**, not the interpreter: `machine` (data) → adapter-run `service` → `connect(service, normalize)` → prop bags per anatomy part. The interpreter in zag is ~300 lines **re-implemented in every framework adapter** on top of that framework's reactivity.

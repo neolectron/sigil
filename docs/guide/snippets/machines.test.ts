@@ -1,68 +1,78 @@
 import { assert, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
+import { Event, Machine, simulate, State } from "effect-machine"
 import { TestClock } from "effect/testing"
-import { h, renderUnsafe } from "sigil/dom"
-import { Machine, useMachine } from "sigil/machine"
 import { expect } from "vitest"
+import { h, renderUnsafe } from "sigil/dom"
+import {
+  anatomy,
+  Elements,
+  type Handle,
+  makeElements,
+  useMachine,
+} from "sigil/machine"
 
-type State =
-  | { readonly _tag: "Idle" }
-  | { readonly _tag: "Running"; readonly startedAt: number }
-type Event = { readonly _tag: "Start" } | { readonly _tag: "Stop" }
-
-const timer = Machine.make<State, Event>()({
-  id: "timer",
-  props: (input: { readonly limitMs?: number }) => ({
-    limitMs: input.limitMs ?? 1000,
-  }),
-  initial: () => ({ _tag: "Idle" }),
-  states: {
-    Idle: { on: { Start: () => ({ _tag: "Running", startedAt: 0 }) } },
-    Running: {
-      effects: [() => Effect.logInfo("ticking").pipe(Effect.forever)],
-      after: [
-        { delay: ({ props }) => props.limitMs, to: () => ({ _tag: "Idle" }) },
-      ],
-      on: { Stop: () => ({ _tag: "Idle" }) },
-    },
-  },
+const TimerState = State({
+  Idle: {},
+  Running: { limitMs: Schema.Number },
 })
+const TimerEvent = Event({ Start: {}, Stop: {} })
 
-it("a transition is a pure function", () => {
-  assert.deepStrictEqual(
-    Machine.transition(
-      timer,
-      { _tag: "Idle" },
-      { _tag: "Start" },
-      { limitMs: 1 },
-    ),
-    { _tag: "Running", startedAt: 0 },
+const timer = Machine.make({
+  state: TimerState,
+  event: TimerEvent,
+  initial: TimerState.Idle,
+})
+  .on(TimerState.Idle, TimerEvent.Start, () =>
+    TimerState.Running({ limitMs: 500 }),
   )
-})
+  .on(TimerState.Running, TimerEvent.Stop, () => TimerState.Idle)
+  .spawn(TimerState.Running, () =>
+    Effect.gen(function* () {
+      const elements = yield* Elements
+      yield* Effect.logInfo(`ticking in #${elements.id("root")}`)
+    }),
+  )
+  .timeout(TimerState.Running, {
+    duration: (state) => state.limitMs,
+    event: TimerEvent.Stop,
+  })
 
-it.effect("an actor runs the state's effects and timers", () =>
+it.effect("transition paths are checked without running any work", () =>
   Effect.gen(function* () {
-    const actor = yield* Machine.start(timer, { limitMs: 500 })
-    actor.send({ _tag: "Start" })
-    yield* TestClock.adjust(499)
-    assert.isTrue(actor.matches("Running"))
-    yield* TestClock.adjust(1)
-    assert.isTrue(actor.matches("Idle"))
-  }).pipe(Effect.scoped),
+    const result = yield* simulate(timer, [TimerEvent.Start, TimerEvent.Stop])
+    assert.deepStrictEqual(
+      result.states.map((state) => state._tag),
+      ["Idle", "Running", "Idle"],
+    )
+  }).pipe(Effect.provideService(Elements, makeElements("timer"))),
 )
 
-const parts = Machine.anatomy("timer", ["root", "toggle"])
+it.effect("an actor runs the state's work and timeouts", () =>
+  Effect.gen(function* () {
+    const actor = yield* Machine.spawn(timer)
+    yield* actor.start
+    yield* actor.call(TimerEvent.Start)
+    yield* TestClock.adjust(499)
+    assert.isTrue(actor.client.matches("Running"))
+    yield* TestClock.adjust(1)
+    assert.isTrue(actor.client.matches("Idle"))
+    yield* actor.stop
+  }).pipe(Effect.provideService(Elements, makeElements("timer"))),
+)
+
+const parts = anatomy("timer", ["root", "toggle"])
 
 const connect = (
-  timer: Machine.Handle<State, Event, { readonly limitMs: number }>,
+  timer: Handle<typeof TimerState.Type, typeof TimerEvent.Type>,
 ) => ({
   root: () => ({ ...parts.root, "data-state": timer.state()._tag }),
   toggle: () => ({
     ...parts.toggle,
-    id: timer.actor.elements.id("toggle"),
+    id: timer.elements.id("toggle"),
     "aria-pressed": timer.matches("Running") ? "true" : "false",
     onClick: () =>
-      timer.send({ _tag: timer.matches("Running") ? "Stop" : "Start" }),
+      timer.send(timer.matches("Running") ? TimerEvent.Stop : TimerEvent.Start),
   }),
 })
 
@@ -70,7 +80,7 @@ it("connect turns a handle into part props; bind spreads them", () => {
   const container = document.createElement("div")
   renderUnsafe(
     h.div(() => {
-      const api = connect(useMachine(timer, {}))
+      const api = connect(useMachine(timer, { name: "timer" }))
       return h.div({ bind: api.root }, h.button({ bind: api.toggle }, "toggle"))
     }),
     container,

@@ -7,7 +7,9 @@ import { mergeConfig, type Plugin, type UserConfig } from "vite"
  * - JSX compiled for `@sigil/jsx`, unless the app chose another runtime;
  * - tree-shaking that assumes reading a property or a global has no side
  *   effect. Effect and sigil are written that way; it removes 4–9% of an app
- *   (bench/size, docs/performance.md).
+ *   (bench/size, docs/performance.md);
+ * - `effect-machine` treated as side-effect free: it is, but its package.json
+ *   does not say so, which kept unused modules such as its test harness.
  *
  * Route code splitting needs nothing here: `Route.lazy(() => import(...))`
  * makes a chunk, and the router fetches it on hover with the route's data.
@@ -24,6 +26,9 @@ export const sigil = (): Plugin => ({
       build: {
         rolldownOptions: {
           treeshake: {
+            moduleSideEffects: [
+              { test: /[\\/]effect-machine[\\/]dist[\\/]/, sideEffects: false },
+            ],
             propertyReadSideEffects: false,
             unknownGlobalSideEffects: false,
           },

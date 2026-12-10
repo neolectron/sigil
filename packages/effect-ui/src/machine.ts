@@ -1,114 +1,125 @@
-import { Context, Effect, Layer, Queue, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Schema, Stream } from "effect"
+import { type ActorRef, Machine, type MachineType } from "effect-machine"
 import { Command, Subscription } from "effect/ui"
 import type { View } from "effect/ui"
-import { Machine } from "sigil/machine"
+import { Elements, type Handle, makeElements, type Tagged } from "sigil/machine"
+
+/** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
+/* eslint-disable typescript/no-explicit-any -- schema-definition and output slots vary per machine */
+type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
+  S,
+  E,
+  R,
+  any,
+  any,
+  I,
+  any
+>
+/* eslint-enable typescript/no-explicit-any */
+
+/** What kit's `setup(input)` returns, and what the per-instance Layer runs the actor with. */
+export interface Setup<I, P> {
+  readonly input: I
+  readonly provide?: Context.Context<P>
+}
 
 /**
- * Runs a sigil statechart inside an effect/ui component.
+ * Runs an `effect-machine` actor inside an effect/ui component.
  *
- * - The actor machine is a per-instance Layer (`Component.provide(props => binding.layer(...))`):
- *   the instance's Scope owns it, so unmounting runs the current state's `exit` and interrupts its
- *   fibers.
- * - `changes` is a Subscription that mirrors every state into a message, so the Model holds the state.
+ * - The actor lives in a per-instance Layer (`Component.provide(props => binding.layer(setup, props.id))`):
+ *   the instance's Scope owns it, so unmounting stops it and interrupts the work of its current state.
+ * - `changes` is a Subscription over `actor.changes`, so the Model holds the state (kit's Schema).
  * - `Send` is a silent Command: `update` turns a message into `$.run(binding.send(events))`.
  * - `view` gives kit's `connect` a Handle built from the Model, and `spread` puts a prop bag on an
  *   effect/ui builder: values become attributes, callbacks become message handlers.
  */
-export const make = <
-  S extends Machine.Tagged,
-  E extends Machine.Tagged,
-  P,
-  I,
-  R,
->(
-  machine: Machine.Machine<S, E, P, I, R>,
-  options: { readonly name: string; readonly event: Schema.Codec<E, unknown> },
+export const make = <S extends Tagged, E extends Tagged, R, I>(
+  machine: AnyMachine<S, E, R, I>,
+  name: string,
 ) => {
-  const CurrentActor = Context.Service<Machine.Actor<S, E, P>>(
-    `@sigil/effect-ui/${options.name}`,
-  )
+  const event = machine.eventSchema as Schema.Codec<E, unknown>
+  const live = new Map<string, ActorRef<S, E>>()
 
-  class Send extends Command.Service<Send>()(`${options.name}/Send`, {
-    args: { events: Schema.Array(options.event) },
+  class CurrentActor extends Context.Service<CurrentActor, ActorRef<S, E>>()(
+    `@sigil/effect-ui/${name}`,
+  ) {}
+
+  class Send extends Command.Service<Send>()(`${name}/Send`, {
+    args: { events: Schema.Array(event) },
   }) {}
 
-  const layer = (input: I, id: string) =>
+  const layer = <P>(setup: Setup<I, P>, id: string) =>
     Send.toLayer(
-      Effect.gen(function* () {
-        const actor = yield* CurrentActor
-        return ({ events }: { readonly events: ReadonlyArray<E> }) =>
+      CurrentActor.use((actor) =>
+        Effect.succeed(({ events }: { readonly events: ReadonlyArray<E> }) =>
           Effect.sync(() => {
-            for (const event of events) actor.send(event)
-          })
-      }),
+            for (const next of events) actor.client.send(next)
+          }),
+        ),
+      ),
     ).pipe(
       Layer.provideMerge(
-        Layer.effect(CurrentActor, Machine.start(machine, input, { id })),
+        Layer.effect(
+          CurrentActor,
+          Effect.acquireRelease(
+            Effect.gen(function* () {
+              const actor = yield* Machine.spawn(
+                machine as AnyMachine<S, E, R, void>,
+                { id, input: setup.input } as never,
+              )
+              yield* actor.start
+              live.set(id, actor)
+              return actor
+            }).pipe(
+              Effect.provideService(Elements, makeElements(name, id)),
+              Effect.provide(
+                (setup.provide ?? Context.empty()) as Context.Context<P>,
+              ),
+            ),
+            (actor) =>
+              Effect.sync(() => {
+                live.delete(id)
+                actor.client.stop()
+              }),
+          ),
+        ),
       ),
     )
 
   const changes = <Msg>(toMessage: (state: S) => Msg) =>
     Subscription.make(
-      `${options.name}/changes`,
-      Stream.callback<Msg, never, Machine.Actor<S, E, P>>((queue) =>
-        Effect.gen(function* () {
-          const actor = yield* CurrentActor
-          Queue.offerUnsafe(queue, toMessage(actor.state()))
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              actor.subscribe((state) =>
-                Queue.offerUnsafe(queue, toMessage(state)),
-              ),
-            ),
-            (unsubscribe) => Effect.sync(unsubscribe),
-          )
-        }),
+      `${name}/changes`,
+      Stream.unwrap(
+        CurrentActor.use((actor) =>
+          Effect.succeed(Stream.map(actor.changes, toMessage)),
+        ),
       ),
     )
 
-  const initial = (input: I): S => machine.initial(machine.props(input))
-
   const view = <Msg>(context: {
     readonly state: S
-    readonly input: I
     readonly id: string
     readonly sent: (events: ReadonlyArray<E>) => Msg
   }) => {
-    const { state, input, id } = context
-    const props = machine.props(input)
+    const { state, id } = context
     let recording: Array<E> | undefined
-    const elements: Machine.Elements = {
-      id: (part) => `${id}:${part}`,
-      get: (part) =>
-        typeof document === "undefined"
-          ? null
-          : document.getElementById(`${id}:${part}`),
-    }
-    const matches = (...tags: ReadonlyArray<S["_tag"]>) =>
-      tags.includes(state._tag as S["_tag"])
-    const send = (event: E) => {
-      recording?.push(event)
-    }
-    const actor: Machine.Actor<S, E, P> = {
+    const handle: Handle<S, E> = {
       state: () => state,
-      props: () => props,
-      send,
-      setProps: () => {},
-      subscribe: () => () => {},
-      matches,
-      hasTag: (tag) =>
-        machine.states[state._tag as S["_tag"]].tags?.includes(tag) === true,
-      elements,
-    }
-    const handle: Machine.Handle<S, E, P> = {
-      state: () => state,
-      send,
-      actor,
-      matches,
+      send: (next) => {
+        recording?.push(next)
+      },
+      matches: (...tags) => tags.includes(state._tag as S["_tag"]),
+      get actor() {
+        const actor = live.get(id)
+        if (actor === undefined)
+          throw new Error(`${name} "${id}" read its actor before its Layer ran`)
+        return actor
+      },
+      elements: makeElements(name, id),
     }
 
     const replay = (
-      callback: (event: unknown) => void,
+      callback: (payload: unknown) => void,
       payload: unknown,
     ): Msg | undefined => {
       recording = []
@@ -128,7 +139,7 @@ export const make = <
           out = out.on(
             key.slice(2).toLowerCase(),
             (payload: unknown) =>
-              replay(value as (event: unknown) => void, payload),
+              replay(value as (payload: unknown) => void, payload),
             { preventDefault: true },
           )
         } else if (value === undefined || value === null || value === false) {
@@ -148,7 +159,6 @@ export const make = <
     Send,
     layer,
     changes,
-    initial,
     view,
     send: (events: ReadonlyArray<E>) => Send.make({ events }),
   }

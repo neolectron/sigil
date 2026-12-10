@@ -1,21 +1,17 @@
 import { css } from "@sigil/design"
 import { Schema } from "effect"
 import { Dialog, Tabs } from "@sigil/kit"
-import { Island } from "@sigil/effect-ui"
+import { Island, MachineBinding } from "@sigil/effect-ui"
 import { Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { h as sigil } from "sigil/dom"
 import { computed, signal } from "sigil/signal"
-import {
-  DialogEvent,
-  DialogMachine,
-  DialogState,
-  TabsEvent,
-  TabsMachine,
-  TabsState,
-} from "./kit.ts"
 
 const sections = ["Profile", "Billing", "Danger"]
+const TabsMachine = MachineBinding.make(Tabs.machine, "tabs")
+const DialogMachine = MachineBinding.make(Dialog.machine, "dialog")
+const tabsSetup = Tabs.setup({ values: sections })
+const dialogSetup = Dialog.setup({})
 
 const styles = {
   page: css.class({
@@ -84,18 +80,18 @@ const styles = {
 }
 
 const SettingsTabsMessage = UiSchema.TaggedEnum({
-  ChangedTabs: { state: TabsState },
-  SentTabs: { events: Schema.Array(TabsEvent) },
+  ChangedTabs: { state: Tabs.TabsState },
+  SentTabs: { events: Schema.Array(Tabs.TabsEvent) },
 })
 
 export const SettingsTabs = Html.component({
   name: "SettingsTabs",
   props: Schema.Struct({ id: Schema.String }),
-  model: Schema.Struct({ tabs: TabsState }),
+  model: Schema.Struct({ tabs: Tabs.TabsState }),
   message: SettingsTabsMessage,
 })
   .make({
-    init: () => ({ tabs: TabsMachine.initial({ values: sections }) }),
+    init: () => ({ tabs: Tabs.TabsState.Ready(tabsSetup.input) }),
     update: {
       ChangedTabs: ($, { state }) => $.evolve({ tabs: state }),
       SentTabs: ($, { events }) => $.run(TabsMachine.send(events)),
@@ -108,7 +104,6 @@ export const SettingsTabs = Html.component({
     view: (h, model) => {
       const { handle, spread } = TabsMachine.view({
         state: model.tabs,
-        input: { values: sections },
         id: h.props.id,
         sent: (events) => SettingsTabsMessage.SentTabs({ events }),
       })
@@ -128,7 +123,7 @@ export const SettingsTabs = Html.component({
             tabs.content(section)(),
           ).children(
             h.p(
-              `${section} settings, rendered by effect/ui, selected by a sigil machine.`,
+              `${section} settings, rendered by effect/ui, selected by a kit machine.`,
             ),
           ),
         ),
@@ -137,30 +132,33 @@ export const SettingsTabs = Html.component({
   })
   .pipe(
     Component.provide((props: { readonly id: string }) =>
-      TabsMachine.layer({ values: sections }, props.id),
+      TabsMachine.layer(tabsSetup, props.id),
     ),
   )
 
 const DeleteDialogMessage = UiSchema.TaggedEnum({
-  ChangedDialog: { state: DialogState },
-  SentDialog: { events: Schema.Array(DialogEvent) },
+  ChangedDialog: { state: Dialog.DialogState },
+  SentDialog: { events: Schema.Array(Dialog.DialogEvent) },
   ClickedDelete: {},
 })
 
 export const DeleteDialog = Html.component({
   name: "DeleteDialog",
   props: Schema.Struct({ id: Schema.String }),
-  model: Schema.Struct({ dialog: DialogState, deleted: Schema.Boolean }),
+  model: Schema.Struct({
+    dialog: Dialog.DialogState,
+    deleted: Schema.Boolean,
+  }),
   message: DeleteDialogMessage,
 })
   .make({
-    init: () => ({ dialog: DialogMachine.initial({}), deleted: false }),
+    init: () => ({ dialog: Dialog.DialogState.Closed, deleted: false }),
     update: {
       ChangedDialog: ($, { state }) => $.evolve({ dialog: state }),
       SentDialog: ($, { events }) => $.run(DialogMachine.send(events)),
       ClickedDelete: ($) =>
         $.evolve({ deleted: true }).run(
-          DialogMachine.send([{ _tag: "Close" }]),
+          DialogMachine.send([Dialog.DialogEvent.Close]),
         ),
     },
     subscriptions: () => [
@@ -171,11 +169,10 @@ export const DeleteDialog = Html.component({
     view: (h, model) => {
       const { handle, spread } = DialogMachine.view({
         state: model.dialog,
-        input: {},
         id: h.props.id,
         sent: (events) => DeleteDialogMessage.SentDialog({ events }),
       })
-      const dialog = Dialog.connect(handle)
+      const dialog = Dialog.connect(handle, dialogSetup)
       return h.section.children(
         spread(h.button.class(styles.button), dialog.trigger()).children(
           "Delete account…",
@@ -201,7 +198,7 @@ export const DeleteDialog = Html.component({
   })
   .pipe(
     Component.provide((props: { readonly id: string }) =>
-      DialogMachine.layer({}, props.id),
+      DialogMachine.layer(dialogSetup, props.id),
     ),
   )
 

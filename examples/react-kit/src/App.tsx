@@ -46,9 +46,8 @@ const Counter = () => {
 
 const DeleteDialog = () => {
   const [deleted, setDeleted] = useState(false)
-  const dialog = Dialog.connect(
-    useMachine(Dialog.machine, { autoCloseMs: 10_000 }),
-  )
+  const [setup] = useState(() => Dialog.setup({ autoCloseMs: 10_000 }))
+  const dialog = Dialog.connect(useMachine(Dialog.machine, setup), setup)
   return (
     <>
       <button className={button} {...normalizeProps(dialog.trigger())}>
@@ -119,7 +118,9 @@ const tab = css.class({
 })
 
 export const App = () => {
-  const tabs = Tabs.connect(useMachine(Tabs.machine, { values: sections }))
+  const tabs = Tabs.connect(
+    useMachine(Tabs.machine, Tabs.setup({ values: sections })),
+  )
   return (
     <main
       className={css.class({

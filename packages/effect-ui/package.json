@@ -7,7 +7,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "sigil": "workspace:*"
+    "sigil": "workspace:*",
+    "effect-machine": "0.32.2"
   },
   "peerDependencies": {
     "effect": "4.2.0"

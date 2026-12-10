@@ -1,54 +1,85 @@
-import {
-  type Accessor,
-  onCleanup,
-  signal,
-  untrack,
-  watch,
-} from "../signal/core.ts"
+import { Context, Effect } from "effect"
+import { Machine as EffectMachine, type MachineType } from "effect-machine"
+import { onCleanup, signal, untrack } from "../signal/core.ts"
 import { services } from "../signal/effect.ts"
-import * as Machine from "./machine.ts"
+import { Elements, type Handle, makeElements, type Tagged } from "./machine.ts"
+
+/** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
+/* eslint-disable typescript/no-explicit-any -- the schema-definition and output slots are invariant (Schema
+   brands); effect-machine's own `AnyMachine` uses `any` for them too */
+type AnyMachine<S extends Tagged, E extends Tagged, R, I> = MachineType<
+  S,
+  E,
+  R,
+  any,
+  any,
+  I,
+  any
+>
+/* eslint-enable typescript/no-explicit-any */
+
+export interface UseMachineOptions<I, P = never> {
+  /** The machine's input, when its `initial` takes one. */
+  readonly input?: I
+  /** Services the actor needs beyond the owner's, such as a component's options. */
+  readonly provide?: Context.Context<P>
+  /** Base for element ids; defaults to a unique `<name>-<n>`. */
+  readonly id?: string
+  /** Name used in element ids and inspection. */
+  readonly name?: string
+}
 
 /**
- * sigil's adapter for a machine, the analogue of zag's `useMachine`: starts it
- * under the current owner with the owner's Effect services, mirrors its state
- * into a signal and stops it (running exit, interrupting state fibers) when
- * the owner is disposed. `input` may be an accessor for controlled props.
+ * Spawns an `effect-machine` actor under the current owner, the analogue of
+ * zag's `useMachine`. The actor runs with the owner's services, its own
+ * `Elements`, and `options.provide`; its state is mirrored into a signal; it
+ * is stopped when the owner is disposed. Stopping is asynchronous in
+ * effect-machine: the current state's work is interrupted a moment later,
+ * not before `dispose` returns. Sending from an event handler is processed
+ * before `send` returns.
  */
 export const useMachine = <
-  S extends Machine.Tagged,
-  E extends Machine.Tagged,
-  P,
-  I,
+  S extends Tagged,
+  E extends Tagged,
   R,
+  I = void,
+  P = never,
 >(
-  machine: Machine.Machine<S, E, P, I, R>,
-  input: I | Accessor<I>,
-  options?: Machine.StartOptions,
-): Machine.Handle<S, E, P> => {
-  const read =
-    typeof input === "function" ? (input as Accessor<I>) : () => input
-  const context = services<R>()
-  const { actor, stop } = untrack(() =>
-    Machine.startUnsafe(machine, read(), context, options),
+  machine: AnyMachine<S, E, R, I>,
+  options: UseMachineOptions<I, P> = {},
+): Handle<S, E> => {
+  const elements = makeElements(options.name ?? "machine", options.id)
+  const context = Context.add(
+    Context.merge(
+      services<never>(),
+      (options.provide ?? Context.empty()) as Context.Context<never>,
+    ),
+    Elements,
+    elements,
+  ) as Context.Context<R>
+  const actor = untrack(() =>
+    Effect.runSyncWith(context)(
+      Effect.gen(function* () {
+        const actor = yield* EffectMachine.spawn(
+          machine as AnyMachine<S, E, R, void>,
+          { input: options.input } as never,
+        )
+        yield* actor.start
+        return actor
+      }),
+    ),
   )
-  const state = signal(actor.state())
-  actor.subscribe((next) => state.set(next))
-  if (typeof input === "function") {
-    let first = true
-    watch(() => {
-      const next = machine.props(read())
-      if (first) {
-        first = false
-        return
-      }
-      untrack(() => actor.setProps(next))
-    })
-  }
-  onCleanup(stop)
+  const state = signal(actor.client.getSnapshot())
+  const unsubscribe = actor.client.subscribe((next) => state.set(next))
+  onCleanup(() => {
+    unsubscribe()
+    actor.client.stop()
+  })
   return {
     state,
-    send: actor.send,
-    actor,
+    send: actor.client.send,
     matches: (...tags) => tags.includes(state()._tag as S["_tag"]),
+    actor,
+    elements,
   }
 }

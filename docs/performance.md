@@ -128,6 +128,28 @@ first load needs only the shell.
 cache. First render in about 500 ms, 39 requests, and no full reload when lazy routes load later (Vite did not
 need to re-optimise dependencies). Nothing to fix there.
 
+## effect-machine
+
+Machines moved from sigil's own interpreter to `effect-machine` 0.32.2. That is what the user asked for, and
+it costs bundle size in apps that use machines (all JS chunks, gzip, with `@sigil/vite`):
+
+| App                | sigil interpreter | effect-machine |
+| ------------------ | ----------------: | -------------: |
+| dashboard          |           22.8 kB |        58.3 kB |
+| notes              |           49.7 kB |        73.9 kB |
+| effect-ui-kit      |           82.7 kB |       102.9 kB |
+| react-kit          |           84.4 kB |       124.0 kB |
+| todos (no machine) |           46.7 kB |        47.2 kB |
+
+Where the dashboard's extra 35 kB goes: effect-machine's actor runtime, machine and transitions (about
+13 kB), Effect `Schema` because states and events are Schemas (about 10 kB; the dashboard used no Schema
+before), and the actor mailbox's `PubSub`, `Queue` and `Semaphore` (about 5 kB). An app that already uses
+Schema and the router (notes) pays about 24 kB.
+
+effect-machine's package.json has no `"sideEffects": false`, so Rolldown kept modules it never used, including
+its test harness. `@sigil/vite` marks it side-effect free, which saves about 1.5 kB per app; the notes build
+passes the full browser walkthrough with it. The flag belongs upstream.
+
 ## Next obvious steps (not done)
 
 1. **Hot module replacement for components.** Today an edited view reloads the page (state is lost). A

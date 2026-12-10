@@ -19,7 +19,7 @@ export default function SearchPage() {
           )
         }
       />
-      <p class={styles.muted}>
+      <p role="status" class={styles.muted}>
         {() => `page ${match.search().page} · ${match.data().length} result(s)`}
       </p>
       <ul>

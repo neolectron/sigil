@@ -19,17 +19,20 @@ flowchart TB
   end
   subgraph sigil["sigil"]
     signal["sigil/signal: signal, computed, watch, owner tree<br/>resource, action, fork (Effect ↔ owner)"]
-    dom["sigil/dom: JSX runtime, regions, For, Show, bind, useMachine"]
-    machine["sigil/machine: statechart interpreter, state Scopes"]
+    dom["sigil/dom: h builder, DOM host, regions, For, Show, bind"]
+    machine["sigil/machine: useMachine, Handle, Elements, anatomy"]
     router["sigil/router: Route tree, Router, Link, Outlet, useMatch"]
   end
   effect["effect: Fiber, Scope, Layer, Schema, AsyncResult, FindMyWay"]
+  em["effect-machine: Machine, State, Event, actors"]
   pages --> dom
   pages --> router
   pages --> kit
   routes --> router
   kit --> machine
-  kit --> dom
+  kit --> em
+  machine --> em
+  em --> effect
   dom --> signal
   router --> signal
   router --> effect
@@ -38,8 +41,9 @@ flowchart TB
   services --> effect
 ```
 
-`sigil/machine` does not import the DOM or the signal graph: a machine is a store with `subscribe`, so a
-React or terminal adapter is ~30 lines, like `dom/machine.ts`.
+Machines are `effect-machine` machines and know nothing about rendering. An actor's `client` is a
+synchronous store (`send`, `getSnapshot`, `subscribe`), so each renderer's `useMachine` is a few lines:
+sigil mirrors it into a signal, React into `useSyncExternalStore`, effect/ui into a Model.
 
 ## 1. Signals: synchronous core, Effect around it
 
@@ -78,55 +82,41 @@ JSX is the optional `@sigil/jsx` package.
 
 No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read once.
 
-## 3. Machines: zag's split, Effect's lifetimes
+## 3. Machines: zag's split, effect-machine's lifetimes
 
-[`machine/machine.ts`](../packages/sigil/src/machine/machine.ts),
-[`kit/dialog.ts`](../packages/kit/src/dialog.ts).
+Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines; the kit and the dashboard
+show them in use ([kit/dialog.ts](../packages/kit/src/dialog.ts),
+[dashboard/connection.ts](../examples/dashboard/src/connection.ts)), and the
+[guide](guide/05-machines.md) shows the API. What effect-machine gives sigil:
 
-```ts
-export const machine = Machine.make<DialogState, DialogEvent>()({
-  id: "dialog",
-  props: (input: DialogInput): DialogProps => ({ modal: input.modal ?? true, ... }), // defaults
-  initial: (props) => ((props.open ?? props.defaultOpen) ? opened() : closed()),
-  reconcile: ({ state, props }) => /* controlled `open` prop → target state */,
-  states: {
-    Closed: { on: { Open: opened, Toggle: opened } },
-    Open: {
-      entry: ...,                   // focus the first element
-      effects: [dismissOnEscape, dismissOnPointerOutside, trapFocus], // fibers in the Open Scope
-      after: [{ delay: ({ props }) => props.autoCloseMs, to: closed }],
-      exit: ...,                    // runs after the effects were interrupted: return focus
-      on: { Close: closed, Toggle: closed, Dismiss: closed },
-    },
-  },
-})
+- states and events are Schema tagged unions, with data in the state that has it;
+- work owned by a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is left, and a task's
+  result or a timeout event that belongs to an entry that already ended is dropped;
+- services flow through `R`, so machine work reads services like any Effect;
+- `simulate` checks transition paths without running work; actors are tested with `TestClock`;
+- `actor.client` is a synchronous store for renderers. A send from an event handler is processed before it
+  returns.
 
-export const connect = (dialog) => ({
-  trigger: () => ({ ...parts.trigger, "aria-expanded": ..., onClick: () => dialog.send({ _tag: "Toggle" }) }),
-  content: () => ({ ...parts.content, role: "dialog", hidden: !dialog.matches("Open"), ... }),
-})
-```
+What sigil adds ([sigil/machine](../packages/sigil/src/machine)):
 
-```tsx
-const api = Dialog.connect(useMachine(Dialog.machine, { autoCloseMs: 10_000 }))
-<button bind={api.trigger}>Delete…</button>
-<div bind={api.content}>…</div>
-```
+| Piece                                               | Why                                                                                                                                            |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Elements` service                                  | focus and dismissal work needs DOM ids without knowing the renderer; each actor gets its own                                                   |
+| `useMachine(machine, { input, provide, id, name })` | spawns the actor under the owner with the owner's services, `Elements` and `provide`; mirrors its state into a signal; stops it with the owner |
+| `Handle`                                            | what `connect` reads: `state()`, `send`, `matches`, `actor`, `elements`; every renderer builds one                                             |
+| `anatomy`                                           | `data-component` / `data-part` stamps, as in zag                                                                                               |
 
-Semantics:
+The kit's components export their `State` and `Event` schemas, an **options service** with per-instance
+configuration (`modal`, `autoCloseMs`, …) read by the machine, and `setup(input)` returning what any
+renderer's `useMachine` takes. A controlled prop is an event the renderer sends when the prop changes
+(`Dialog.follow(open)`); there is no props reconciliation inside the machine.
 
-1. State is a tagged union; data lives in the state that has it (`Tabs`' `Ready { value }`).
-2. `send` queues; transitions run to completion. `transition(machine, state, event, props)` is pure, so
-   most behaviour is tested without a DOM.
-3. Entering a state creates a Scope. `entry`, every `effects` entry and every `after` timer is a fiber in it,
-   started synchronously (listeners exist before `send` returns). Leaving closes the Scope (interrupting
-   them) and then runs `exit`. Effects need no cleanup bookkeeping: `listen(document, "keydown", f)` is
-   `Effect.callback` with a finalizer.
-4. Handlers return the next state or `undefined` (not handled); the machine-level `on` is the fallback.
-5. `reconcile` maps controlled props to a state; `useMachine` re-runs it when an accessor input changes.
-6. Machine effects run with the app's services (`R`), so a machine can call an API service.
+Two costs, measured while porting:
 
-Not done: hierarchy and parallel regions (zag ships ~50 machines without them), history, an inspector UI.
+- **Stopping is asynchronous.** `actor.client.stop()` interrupts the current state's work a moment after
+  the owner is disposed, not before `dispose` returns. A document listener of a just-removed dialog can see
+  one more event; the dialog's handlers only send events to the stopped actor, which drops them.
+- **Bundle:** see [performance.md](performance.md).
 
 ## 4. Router: FindMyWay + TanStack's lifecycle as one fiber
 

@@ -11,7 +11,7 @@ import {
   watch,
   useService,
 } from "sigil/signal"
-import { connection } from "./connection.ts"
+import { ConnectionEvent, connection } from "./connection.ts"
 import { Market, type Quote } from "./Market.ts"
 
 const useMarket = () => useService(Market)
@@ -126,7 +126,7 @@ const QuoteRow = (quote: Quote) =>
 
 const Feed = component(() => {
   const market = useMarket()
-  const feed = useMachine(connection, {})
+  const feed = useMachine(connection, { name: "feed" })
   const status = () => feed.state()._tag
   const writes = signal(0)
   return h.section(
@@ -148,7 +148,7 @@ const Feed = component(() => {
         children: h.button(
           {
             class: styles.button,
-            onClick: () => feed.send({ _tag: "Connect" }),
+            onClick: () => feed.send(ConnectionEvent.Connect),
           },
           "Connect",
         ),
@@ -156,7 +156,10 @@ const Feed = component(() => {
       Show({
         when: () => feed.matches("Live"),
         children: h.button(
-          { class: styles.button, onClick: () => feed.send({ _tag: "Pause" }) },
+          {
+            class: styles.button,
+            onClick: () => feed.send(ConnectionEvent.Pause),
+          },
           "Pause",
         ),
       }),
@@ -165,7 +168,7 @@ const Feed = component(() => {
         children: h.button(
           {
             class: styles.button,
-            onClick: () => feed.send({ _tag: "Resume" }),
+            onClick: () => feed.send(ConnectionEvent.Resume),
           },
           "Resume",
         ),
@@ -175,7 +178,7 @@ const Feed = component(() => {
         children: h.button(
           {
             class: styles.button,
-            onClick: () => feed.send({ _tag: "Disconnect" }),
+            onClick: () => feed.send(ConnectionEvent.Disconnect),
           },
           "Disconnect",
         ),

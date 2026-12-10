@@ -1,28 +1,28 @@
-import { Effect } from "effect"
-import { Machine } from "sigil/machine"
+import { Context, Effect, Schema, Stream, SubscriptionRef } from "effect"
+import { Event, Machine, State } from "effect-machine"
+import { anatomy, Elements, type Handle } from "sigil/machine"
 import { focusFirst, listen, trapFocus, whenVisible } from "./dom.ts"
 
 /**
  * Dialog behaviour with no markup: open state, dismissal (Escape, pointer
  * outside), focus moved in on open and back to the trigger on close, a focus
- * trap and an optional auto-close timer. Each of those lives only while the
- * machine is in `Open`; leaving `Open` interrupts them.
+ * trap and an optional auto-close timer. All of it is work owned by the
+ * `Open` state, so leaving `Open` interrupts it.
  */
 
-export type DialogState =
-  { readonly _tag: "Closed" } | { readonly _tag: "Open" }
+export const DialogState = State({ Closed: {}, Open: {} })
+export type DialogState = typeof DialogState.Type
 
-export type DismissReason = "escape" | "outside"
-
-export type DialogEvent =
-  | { readonly _tag: "Open" }
-  | { readonly _tag: "Close" }
-  | { readonly _tag: "Toggle" }
-  | { readonly _tag: "Dismiss"; readonly reason: DismissReason }
+export const DialogEvent = Event({
+  Open: {},
+  Close: {},
+  Toggle: {},
+  Dismiss: { reason: Schema.Literals(["escape", "outside"]) },
+})
+export type DialogEvent = typeof DialogEvent.Type
 
 export interface DialogInput {
-  /** Controlled open state. Leave it out for an uncontrolled dialog. */
-  readonly open?: boolean
+  /** Open on start. To control the dialog, send `Open` and `Close` when your prop changes. */
   readonly defaultOpen?: boolean
   readonly modal?: boolean
   readonly closeOnEscape?: boolean
@@ -32,15 +32,28 @@ export interface DialogInput {
   readonly onOpenChange?: (open: boolean) => void
 }
 
-export type DialogProps = Required<
-  Omit<DialogInput, "open" | "autoCloseMs" | "onOpenChange">
-> & {
-  readonly open: boolean | undefined
-  readonly autoCloseMs: number | undefined
-  readonly onOpenChange: ((open: boolean) => void) | undefined
+/** The options a dialog actor reads while it runs; `current` reads the latest props. */
+export class DialogOptions extends Context.Service<
+  DialogOptions,
+  { readonly current: () => DialogInput }
+>()("@sigil/kit/DialogOptions") {}
+
+/** What every renderer's `useMachine` takes for a dialog actor, and what `connect` reads. */
+export const setup = (input: DialogInput | (() => DialogInput)) => {
+  const current = typeof input === "function" ? input : () => input
+  return {
+    name: "dialog",
+    current,
+    input: { open: current().defaultOpen ?? false },
+    provide: Context.make(DialogOptions, { current }),
+  }
 }
 
-export const parts = Machine.anatomy("dialog", [
+/** The event that makes a dialog match a controlled `open` prop. */
+export const follow = (open: boolean): DialogEvent =>
+  open ? DialogEvent.Open : DialogEvent.Close
+
+export const parts = anatomy("dialog", [
   "trigger",
   "backdrop",
   "content",
@@ -49,84 +62,92 @@ export const parts = Machine.anatomy("dialog", [
   "closeTrigger",
 ])
 
-const opened = (): DialogState => ({ _tag: "Open" })
-const closed = (): DialogState => ({ _tag: "Closed" })
-
-export const machine = Machine.make<DialogState, DialogEvent>()({
-  id: "dialog",
-  props: (input: DialogInput): DialogProps => ({
-    open: input.open,
-    defaultOpen: input.defaultOpen ?? false,
-    modal: input.modal ?? true,
-    closeOnEscape: input.closeOnEscape ?? true,
-    closeOnOutsideClick: input.closeOnOutsideClick ?? true,
-    autoCloseMs: input.autoCloseMs,
-    onOpenChange: input.onOpenChange,
-  }),
-  initial: (props) => ((props.open ?? props.defaultOpen) ? opened() : closed()),
-  reconcile: ({ state, props }) => {
-    if (props.open === undefined) return undefined
-    if (props.open && state._tag === "Closed") return opened()
-    if (!props.open && state._tag === "Open") return closed()
-    return undefined
-  },
-  states: {
-    Closed: {
-      on: { Open: opened, Toggle: opened },
-    },
-    Open: {
-      tags: ["overlay"],
-      entry: Effect.fnUntraced(function* ({ props, elements }) {
-        props.onOpenChange?.(true)
-        focusFirst(yield* whenVisible(() => elements.get("content")))
-      }),
-      exit: ({ props, elements }) =>
-        Effect.sync(() => {
-          props.onOpenChange?.(false)
-          elements.get("trigger")?.focus()
-        }),
-      effects: [
-        ({ props, send }) =>
-          props.closeOnEscape
-            ? listen(document, "keydown", (event) => {
-                if (event.key === "Escape")
-                  send({ _tag: "Dismiss", reason: "escape" })
-              })
-            : Effect.void,
-        ({ props, send, elements }) =>
-          props.closeOnOutsideClick
-            ? listen(document, "pointerdown", (event) => {
-                const content = elements.get("content")
-                const trigger = elements.get("trigger")
-                const target = event.target as Node | null
-                if (
-                  content?.contains(target) === true ||
-                  trigger?.contains(target) === true
-                )
-                  return
-                send({ _tag: "Dismiss", reason: "outside" })
-              })
-            : Effect.void,
-        ({ props, elements }) =>
-          props.modal ? trapFocus(() => elements.get("content")) : Effect.void,
-      ],
-      after: [{ delay: ({ props }) => props.autoCloseMs, to: closed }],
-      on: { Close: closed, Toggle: closed, Dismiss: closed },
-    },
-  },
+const whileOpen = Effect.gen(function* () {
+  const options = (yield* DialogOptions).current()
+  const elements = yield* Elements
+  const actor = yield* OpenActor
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => elements.get("trigger")?.focus()),
+  )
+  const dismiss = (reason: "escape" | "outside") =>
+    actor.send(DialogEvent.Dismiss({ reason }))
+  yield* Effect.all(
+    [
+      whenVisible(() => elements.get("content")).pipe(Effect.map(focusFirst)),
+      options.closeOnEscape === false
+        ? Effect.void
+        : listen(document, "keydown", (event) => {
+            if (event.key === "Escape") dismiss("escape")
+          }),
+      options.closeOnOutsideClick === false
+        ? Effect.void
+        : listen(document, "pointerdown", (event) => {
+            const target = event.target as Node | null
+            if (
+              elements.get("content")?.contains(target) === true ||
+              elements.get("trigger")?.contains(target) === true
+            )
+              return
+            dismiss("outside")
+          }),
+      options.modal === false
+        ? Effect.void
+        : trapFocus(() => elements.get("content")),
+      options.autoCloseMs === undefined
+        ? Effect.void
+        : Effect.sleep(options.autoCloseMs).pipe(
+            Effect.andThen(Effect.sync(() => actor.send(DialogEvent.Close))),
+          ),
+    ],
+    { concurrency: "unbounded", discard: true },
+  )
 })
 
-/** Turns the running machine into prop bags, one per anatomy part. */
+/** The running dialog's synchronous `send`, for listeners inside its `Open` work. */
+class OpenActor extends Context.Service<
+  OpenActor,
+  { readonly send: (event: DialogEvent) => void }
+>()("@sigil/kit/DialogOpenActor") {}
+
+export const machine = Machine.make({
+  state: DialogState,
+  event: DialogEvent,
+  initial: (input: { readonly open: boolean }) =>
+    input.open ? DialogState.Open : DialogState.Closed,
+})
+  .on(DialogState.Closed, DialogEvent.Open, () => DialogState.Open)
+  .on(DialogState.Closed, DialogEvent.Toggle, () => DialogState.Open)
+  .on(DialogState.Open, DialogEvent.Close, () => DialogState.Closed)
+  .on(DialogState.Open, DialogEvent.Toggle, () => DialogState.Closed)
+  .on(DialogState.Open, DialogEvent.Dismiss, () => DialogState.Closed)
+  .spawn(DialogState.Open, ({ self }) =>
+    Effect.provideService(whileOpen, OpenActor, { send: self.client.send }),
+  )
+  // Reports each change of open/closed (not the initial state) for the actor's lifetime, so stopping the actor reports nothing.
+  .background(({ self }) =>
+    DialogOptions.use(({ current }) =>
+      SubscriptionRef.changes(self.state).pipe(
+        Stream.map((state) => state._tag === "Open"),
+        Stream.drop(1),
+        Stream.changes,
+        Stream.runForEach((open) =>
+          Effect.sync(() => current().onOpenChange?.(open)),
+        ),
+      ),
+    ),
+  )
+
+/** Turns a running dialog into props, one function per anatomy part. */
 export const connect = (
-  dialog: Machine.Handle<DialogState, DialogEvent, DialogProps>,
+  dialog: Handle<DialogState, DialogEvent>,
+  options: { readonly current: () => DialogInput },
 ) => {
-  const { elements } = dialog.actor
+  const { elements } = dialog
   const isOpen = () => dialog.matches("Open")
   const state = () => (isOpen() ? "open" : "closed")
   return {
     open: isOpen,
-    setOpen: (open: boolean) =>
-      dialog.send(open ? { _tag: "Open" } : { _tag: "Close" }),
+    setOpen: (open: boolean) => dialog.send(follow(open)),
     trigger: () => ({
       ...parts.trigger,
       id: elements.id("trigger"),
@@ -135,7 +156,7 @@ export const connect = (
       "aria-expanded": isOpen() ? "true" : "false",
       "aria-controls": elements.id("content"),
       "data-state": state(),
-      onClick: () => dialog.send({ _tag: "Toggle" }),
+      onClick: () => dialog.send(DialogEvent.Toggle),
     }),
     backdrop: () => ({
       ...parts.backdrop,
@@ -147,7 +168,7 @@ export const connect = (
       id: elements.id("content"),
       role: "dialog",
       tabindex: "-1",
-      "aria-modal": dialog.actor.props().modal ? "true" : undefined,
+      "aria-modal": options.current().modal === false ? undefined : "true",
       "aria-labelledby": elements.id("title"),
       "aria-describedby": elements.id("description"),
       hidden: !isOpen(),
@@ -162,7 +183,7 @@ export const connect = (
       ...parts.closeTrigger,
       type: "button",
       "aria-label": "Close",
-      onClick: () => dialog.send({ _tag: "Close" }),
+      onClick: () => dialog.send(DialogEvent.Close),
     }),
   }
 }

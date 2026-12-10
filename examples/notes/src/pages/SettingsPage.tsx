@@ -6,10 +6,14 @@ import { styles } from "../styles.ts"
 const sections = ["profile", "danger"] as const
 
 export default function SettingsPage() {
-  const tabs = Tabs.connect(useMachine(Tabs.machine, { values: sections }))
+  const tabs = Tabs.connect(
+    useMachine(Tabs.machine, Tabs.setup({ values: sections })),
+  )
   const deleted = signal(false)
+  const deleteDialog = Dialog.setup({ autoCloseMs: 10_000 })
   const dialog = Dialog.connect(
-    useMachine(Dialog.machine, { autoCloseMs: 10_000 }),
+    useMachine(Dialog.machine, deleteDialog),
+    deleteDialog,
   )
   return (
     <section bind={tabs.root}>

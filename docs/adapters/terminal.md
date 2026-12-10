@@ -5,6 +5,11 @@ A terminal renderer on top of the in-memory tree host. Views, signals, `For`, `u
 `renderTerminal`. Code: [`packages/terminal/src`](../../packages/terminal/src), example:
 [`examples/terminal`](../../examples/terminal/src/app.ts).
 
+The tabs are an `effect-machine` actor spawned by sigil's own
+`useMachine(Tabs.machine, Tabs.setup({ values }))` and read through `Tabs.connect(handle)`; the actor
+is stopped with the component's owner. Keys become events (`Tabs.TabsEvent.Move({ by: "next" })`) sent
+with `handle.send`, which processes them before it returns.
+
 ## Host mapping
 
 There is no terminal host. `renderTerminal` mounts with `sigil/tree`'s `treeHost(onChange)` and paints the
@@ -84,7 +89,7 @@ Ink and OpenTUI details are from [research/renderers-and-bindings.md](../researc
 
 1. **The `Host` port held.** The DOM `Tabs.machine` and `Tabs.connect` run unchanged: `bind: api.content(p)`
    on a box carries `hidden`, the painter honours it, the other DOM keys (`role`, `aria-*`) are inert data.
-   `elements.get(...)?.focus()` returns `null` without `document`, so `Move` still works.
+   `handle.elements.get(...)?.focus()` returns `null` without `document`, so `Move` still works.
 2. **`connect` key handling is DOM-shaped.** `list().onKeyDown` wants a `KeyboardEvent`; the app repeats
    the four-entry key map. Core/kit change: export the kit's `keys` map, or add a host-neutral
    `api.key(name: string)` that `onKeyDown` delegates to.

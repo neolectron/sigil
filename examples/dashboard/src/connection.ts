@@ -1,81 +1,81 @@
-import { Effect, Schedule } from "effect"
-import { Machine } from "sigil/machine"
+import { Effect, Schedule, Schema } from "effect"
+import { Event, Machine, State } from "effect-machine"
 import { Market } from "./Market.ts"
 
 /**
- * The feed's lifecycle as a statechart. The price loop is an effect of
+ * The feed's lifecycle as a statechart. The price loop is work owned by
  * `Live`, so pausing or disconnecting interrupts it: there is no "is the
- * interval still running?" flag anywhere. Retries back off with `after`.
+ * interval still running?" flag anywhere. Retries back off with a timeout
+ * owned by `Retrying`, and a connect result that arrives after the user
+ * disconnected is dropped, because it belongs to the `Connecting` it left.
  */
-export type ConnectionState =
-  | { readonly _tag: "Offline" }
-  | { readonly _tag: "Connecting"; readonly attempt: number }
-  | { readonly _tag: "Retrying"; readonly attempt: number }
-  | { readonly _tag: "Live" }
-  | { readonly _tag: "Paused" }
-
-export type ConnectionEvent =
-  | { readonly _tag: "Connect" }
-  | { readonly _tag: "Connected" }
-  | { readonly _tag: "Failed" }
-  | { readonly _tag: "Pause" }
-  | { readonly _tag: "Resume" }
-  | { readonly _tag: "Disconnect" }
-
-export const connection = Machine.make<ConnectionState, ConnectionEvent>()({
-  id: "connection",
-  props: (input: { readonly tickMs?: number }) => ({
-    tickMs: input.tickMs ?? 120,
-  }),
-  initial: () => ({ _tag: "Offline" }),
-  on: { Disconnect: () => ({ _tag: "Offline" }) },
-  states: {
-    Offline: { on: { Connect: () => ({ _tag: "Connecting", attempt: 1 }) } },
-    Connecting: {
-      effects: [
-        ({ state, send }) =>
-          Market.use((market) => market.connect(state.attempt)).pipe(
-            Effect.tap((ok) =>
-              Effect.sync(() =>
-                send(ok ? { _tag: "Connected" } : { _tag: "Failed" }),
-              ),
-            ),
-            Effect.asVoid,
-          ),
-      ],
-      on: {
-        Connected: () => ({ _tag: "Live" }),
-        Failed: ({ state }) => ({ _tag: "Retrying", attempt: state.attempt }),
-      },
-    },
-    Retrying: {
-      after: [
-        {
-          delay: ({ state }) => state.attempt * 800,
-          to: ({ state }) => ({
-            _tag: "Connecting",
-            attempt: state.attempt + 1,
-          }),
-        },
-      ],
-      on: {
-        Connect: ({ state }) => ({
-          _tag: "Connecting",
-          attempt: state.attempt + 1,
-        }),
-      },
-    },
-    Live: {
-      tags: ["online"],
-      effects: [
-        ({ props }) =>
-          Market.use((market) => market.tick).pipe(
-            Effect.repeat(Schedule.spaced(props.tickMs)),
-            Effect.asVoid,
-          ),
-      ],
-      on: { Pause: () => ({ _tag: "Paused" }) },
-    },
-    Paused: { tags: ["online"], on: { Resume: () => ({ _tag: "Live" }) } },
-  },
+export const ConnectionState = State({
+  Offline: {},
+  Connecting: { attempt: Schema.Number },
+  Retrying: { attempt: Schema.Number },
+  Live: {},
+  Paused: {},
 })
+export type ConnectionState = typeof ConnectionState.Type
+
+export const ConnectionEvent = Event({
+  Connect: {},
+  Connected: {},
+  Failed: {},
+  Retry: {},
+  Pause: {},
+  Resume: {},
+  Disconnect: {},
+})
+export type ConnectionEvent = typeof ConnectionEvent.Type
+
+/** Time between two price ticks while `Live`. */
+export const tickMs = 120
+
+export const connection = Machine.make({
+  state: ConnectionState,
+  event: ConnectionEvent,
+  initial: ConnectionState.Offline,
+})
+  .on(ConnectionState.Offline, ConnectionEvent.Connect, () =>
+    ConnectionState.Connecting({ attempt: 1 }),
+  )
+  .task(
+    ConnectionState.Connecting,
+    ({ state }) => Market.use((market) => market.connect(state.attempt)),
+    {
+      onSuccess: (ok) =>
+        ok ? ConnectionEvent.Connected : ConnectionEvent.Failed,
+    },
+  )
+  .on(
+    ConnectionState.Connecting,
+    ConnectionEvent.Connected,
+    () => ConnectionState.Live,
+  )
+  .on(ConnectionState.Connecting, ConnectionEvent.Failed, ({ state }) =>
+    ConnectionState.Retrying({ attempt: state.attempt }),
+  )
+  .timeout(ConnectionState.Retrying, {
+    duration: (state) => state.attempt * 800,
+    event: ConnectionEvent.Retry,
+  })
+  .on(ConnectionState.Retrying, ConnectionEvent.Retry, ({ state }) =>
+    ConnectionState.Connecting({ attempt: state.attempt + 1 }),
+  )
+  .on(ConnectionState.Retrying, ConnectionEvent.Connect, ({ state }) =>
+    ConnectionState.Connecting({ attempt: state.attempt + 1 }),
+  )
+  .spawn(ConnectionState.Live, () =>
+    Market.use((market) => market.tick).pipe(
+      Effect.repeat(Schedule.spaced(tickMs)),
+      Effect.asVoid,
+    ),
+  )
+  .on(ConnectionState.Live, ConnectionEvent.Pause, () => ConnectionState.Paused)
+  .on(
+    ConnectionState.Paused,
+    ConnectionEvent.Resume,
+    () => ConnectionState.Live,
+  )
+  .onAny(ConnectionEvent.Disconnect, () => ConnectionState.Offline)

@@ -12,9 +12,9 @@ page and on guide snippets that no longer match the code.
   **elements**.
 - **"Service" means only an Effect service** (`Context.Service`). A running machine is an **actor**.
 - **`Unsafe` suffix**: the function runs outside Effect and returns a `dispose` you must call
-  (`renderUnsafe`, `mountUnsafe`, `startUnsafe`, `renderTreeUnsafe`). The name without the suffix is a scoped
-  Effect that disposes itself when its Scope closes (`render`, `mount`, `start`). This is Effect's own
-  convention (`Scope.makeUnsafe`).
+  (`renderUnsafe`, `mountUnsafe`, `renderTreeUnsafe`). The name without the suffix is a scoped Effect that
+  disposes itself when its Scope closes (`render`, `mount`). This is Effect's own convention
+  (`Scope.makeUnsafe`).
 - **`use` prefix**: reads from the current owner, or ties something to its lifetime (`useService`, `useMatch`,
   `useRouter`, `usePending`, `useMachine`). It only works while a view is being built.
 - **"render" vs "mount"**: `mount` takes a host; `render` is mount with a specific host (`render` for the DOM,
@@ -63,21 +63,26 @@ page and on guide snippets that no longer match the code.
 | **mount / render** | Attach a view to a host container (see the naming rules above).                                          | `mount`, `mountUnsafe`, `render`, `renderUnsafe`                     |
 | **JSX**            | Optional syntax producing the same views. Cannot type children.                                          | `@sigil/jsx`                                                         |
 
-## Machines — `sigil/machine`, `@sigil/kit`
+## Machines — `effect-machine`, `sigil/machine`, `@sigil/kit`
 
-| Term                           | Meaning                                                                                                                    | Code                                                    |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| **machine**                    | A statechart definition: props, initial state, states, events. Pure data and Effects, no renderer.                         | `Machine.make<State, Event>()({ … })`                   |
-| **state**                      | A tagged union; data lives in the state that has it.                                                                       | `{ _tag: "Open" }`                                      |
-| **event**                      | A tagged union sent to a machine.                                                                                          | `{ _tag: "Toggle" }`                                    |
-| **transition**                 | The pure step `(state, event, props) → next state \| undefined`.                                                           | `Machine.transition`                                    |
-| **state effects**              | Effects that run while a state is active; leaving it interrupts them. Also `entry`, `exit`, `after` (delayed transitions). | `effects: [...]`, `after: [...]`                        |
-| **reconcile**                  | Maps changed controlled props to the state the machine must move to.                                                       | `reconcile: ({ state, props }) => …`                    |
-| **actor**                      | A running machine: `state()`, `send`, `subscribe`, `setProps`, `elements`.                                                 | `Machine.Actor`, `Machine.start`, `Machine.startUnsafe` |
-| **handle**                     | The renderer-neutral face of an actor that `connect` reads; each renderer makes its `state()` reactive its own way.        | `Machine.Handle`, `useMachine`                          |
-| **elements**                   | Stable DOM ids and lookup for one actor's parts.                                                                           | `actor.elements.id("trigger")`, `.get("content")`       |
-| **anatomy / part**             | The named pieces of a component, stamped `data-component` / `data-part`.                                                   | `Machine.anatomy("dialog", ["trigger", …])`             |
-| **connect / API / part props** | `connect(handle)` returns the component's API: values, commands, and one function per part that returns its props.         | `Dialog.connect(handle).trigger()`                      |
+Machines are [`effect-machine`](https://github.com/cevr/effect-machine) machines; `Machine` always means its
+module. `sigil/machine` only adds the renderer side.
+
+| Term                           | Meaning                                                                                                                    | Code                                                                                         |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| **machine**                    | A statechart: Schema states and events, transitions, and work owned by states. No renderer.                                | `Machine.make({ state, event, initial })` (effect-machine)                                   |
+| **state / event**              | Schema tagged unions; data lives in the state that has it.                                                                 | `State({ … })`, `Event({ … })`                                                               |
+| **transition**                 | A handler from (state, event) to the next state.                                                                           | `.on(State.X, Event.Y, …)`, `.onAny(…)`                                                      |
+| **state work**                 | Effects owned by a state and interrupted when it is left: long-running work, a task that sends a result event, a timeout.  | `.spawn`, `.task`, `.timeout`                                                                |
+| **actor**                      | A running machine.                                                                                                         | `Machine.spawn`, `ActorRef`, `actor.client` (synchronous `send`, `getSnapshot`, `subscribe`) |
+| **simulate**                   | Runs events through transitions only, for tests.                                                                           | `simulate(machine, events)`                                                                  |
+| **elements**                   | The Effect service holding stable DOM ids and lookup for one actor's parts.                                                | `Elements`, `makeElements`, `elements.id("trigger")`, `.get("content")`                      |
+| **handle**                     | The renderer-neutral face of an actor that `connect` reads; each renderer makes its `state()` reactive its own way.        | `Handle`, `useMachine`                                                                       |
+| **setup**                      | A kit component's `{ name, input, provide }` for any renderer's `useMachine`: the machine's input and its options service. | `Dialog.setup({ … })`, `Tabs.setup({ … })`                                                   |
+| **options service**            | A kit component's per-instance configuration, read by its machine as a service.                                            | `DialogOptions`, `TabsOptions`                                                               |
+| **controlled prop**            | A prop the parent owns; the renderer sends the matching event when it changes.                                             | `Dialog.follow(open)`                                                                        |
+| **anatomy / part**             | The named pieces of a component, stamped `data-component` / `data-part`.                                                   | `anatomy("dialog", ["trigger", …])`                                                          |
+| **connect / API / part props** | `connect(handle)` returns the component's API: values, commands, and one function per part that returns its props.         | `Dialog.connect(handle, setup).trigger()`                                                    |
 
 ## Router — `sigil/router`
 
@@ -125,14 +130,16 @@ page and on guide snippets that no longer match the code.
 | Retired                                                     | Use                                                 |
 | ----------------------------------------------------------- | --------------------------------------------------- |
 | `renderSync`                                                | `renderUnsafe`                                      |
-| `startSync`                                                 | `Machine.startUnsafe`                               |
+| `startSync`, `startUnsafe`, `Machine.start` (sigil)         | `useMachine`, or effect-machine's `Machine.spawn`   |
 | `mountScoped`                                               | `mount` (Effect)                                    |
 | `renderTree`                                                | `renderTreeUnsafe`                                  |
 | `root(` from `sigil/signal`                                 | `owner(`                                            |
 | `contextKey`, `ContextKey`, `provideContext`, `readContext` | `injectionKey`, `InjectionKey`, `provide`, `inject` |
-| `MachineScope`, a machine's `scope`                         | `Machine.Elements`, `elements`                      |
-| `Machine.Service`, a machine's `service`                    | `Machine.Actor`, `actor`                            |
-| `sync:` in a machine                                        | `reconcile:`                                        |
-| `Ctx`, `TransitionCtx`                                      | `StateArgs`, `TransitionArgs`                       |
+| `MachineScope`, a machine's `scope`, `Machine.Elements`     | `Elements`, `elements`                              |
+| `Machine.Service`, `Machine.Actor`, a machine's `service`   | effect-machine `ActorRef`, `handle.actor`           |
+| `Machine.Handle`, `Machine.anatomy`                         | `Handle`, `anatomy` from `sigil/machine`            |
+| `sync:`, `reconcile:`, `setProps`                           | a controlled prop sends an event                    |
+| `Machine.transition`                                        | `simulate`                                          |
+| `Ctx`, `TransitionCtx`, `StateArgs`, `TransitionArgs`       | effect-machine handler contexts                     |
 | `RouteApi`                                                  | `MatchHandle`                                       |
 | `data-scope`                                                | `data-component`                                    |

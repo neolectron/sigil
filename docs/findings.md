@@ -3,6 +3,25 @@
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 
+## 2026-12-10 — effect-machine replaces sigil's interpreter
+
+- **One machine library, not two.** Machines are now `effect-machine` 0.32.2 (cevr): Schema states and
+  events, state-owned work (`.spawn`, `.task`, `.timeout`) interrupted on exit, `simulate` for tests, and a
+  synchronous `actor.client` for renderers. sigil's own interpreter (about 340 lines) is gone; `sigil/machine`
+  keeps the renderer side: `useMachine`, `Handle`, the `Elements` service and `anatomy`.
+- **Per-instance configuration became services.** effect-machine handlers see only the state and the event,
+  so a dialog's `modal` or `autoCloseMs` is an options service provided at spawn, and DOM ids are the
+  `Elements` service. Each kit component exports `setup(input)`, the `{ input, provide }` every renderer's
+  `useMachine` takes.
+- **Controlled props are events.** The old `reconcile` hook is gone: a renderer sends `Dialog.follow(open)`
+  when its prop changes.
+- **The effect/ui Schema duplication disappeared**: kit states and events are Schemas now.
+- **Stopping is asynchronous.** Unlike the old interpreter, `actor.client.stop()` interrupts the state's work
+  a moment after the owner is disposed. `Effect.runSync(actor.stop)` fails (the stop is genuinely async).
+- Picked `effect-machine` (the npm package of that name) over `@typeonce/effect-machine`: both target Effect 4;
+  cevr's has the synchronous client and per-entry ownership of task results the UI needs, and flat states
+  cover every kit component.
+
 ## 2026-12-10 — HttpRouter size corrected, Vite plugin
 
 - **The "169 KB" HttpRouter figure was wrong.** It came from an esbuild build that did not tree-shake Effect's
@@ -21,11 +40,11 @@ Evidence lives in the linked code, tests and research files.
   service and a running machine. Now: provide/inject, services, route context; Scope, elements; service,
   actor. See [glossary.md](glossary.md).
 - **One suffix for one rule.** The synchronous render, start and mount functions (they used a `Sync`
-  suffix or none) are now `renderUnsafe`/`startUnsafe`/`mountUnsafe`: outside Effect, returns dispose,
+  suffix or none) are now `renderUnsafe`/`mountUnsafe` (and then the machine start): outside Effect, returns dispose,
   matching Effect's `makeUnsafe`. The plain names are scoped Effects.
-- **Writing the guide found two API flaws**: `Machine.transition` inferred the event type from its argument
-  instead of the machine (now `NoInfer`), and components without props had to be called `Outlet(undefined)`
-  (now `Outlet()`). Dead code (`Machine.settled`) went too.
+- **Writing the guide found two API flaws**: the old interpreter's pure transition function inferred the event
+  type from its argument instead of the machine (fixed with `NoInfer`, then superseded by effect-machine), and
+  components without props had to be called `Outlet(undefined)` (now `Outlet()`).
 - **The docs are checked**: guide blocks must be copied from snippet tests, and retired words fail
   `pnpm check`. Proven by changing one snippet line and watching the check fail.
 

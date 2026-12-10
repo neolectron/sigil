@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
-import { StrictMode, act } from "react"
+import { StrictMode, act, useEffect, useState } from "react"
 import { type Root, createRoot } from "react-dom/client"
 import { afterEach, expect } from "vitest"
+import type { ActorRef } from "effect-machine"
 import { Dialog } from "@sigil/kit"
 import { normalizeProps, useMachine, useSignal } from "@sigil/react"
 import { signal } from "sigil/signal"
@@ -29,8 +30,22 @@ const count = signal(0)
 
 const Counter = () => <output>{useSignal(count)}</output>
 
-const DialogDemo = (props: { readonly input: Dialog.DialogInput }) => {
-  const api = Dialog.connect(useMachine(Dialog.machine, props.input))
+const DialogDemo = (props: {
+  readonly input: Dialog.DialogInput
+  readonly open?: boolean
+  readonly onActor?: (
+    actor: ActorRef<Dialog.DialogState, Dialog.DialogEvent>,
+  ) => void
+}) => {
+  const [dialog] = useState(() => Dialog.setup(props.input))
+  const handle = useMachine(Dialog.machine, dialog)
+  props.onActor?.(handle.actor)
+  const { open } = props
+  const { send } = handle
+  useEffect(() => {
+    if (open !== undefined) send(Dialog.follow(open))
+  }, [open, send])
+  const api = Dialog.connect(handle, dialog)
   return (
     <div>
       <button {...normalizeProps(api.trigger())}>Open</button>
@@ -93,20 +108,29 @@ it.live(
   () =>
     Effect.gen(function* () {
       const changes: Array<boolean> = []
+      const actors = new Set<ActorRef<Dialog.DialogState, Dialog.DialogEvent>>()
       const { root } = mount(
         <DialogDemo
           input={{
             defaultOpen: true,
             onOpenChange: (open) => changes.push(open),
           }}
+          onActor={(actor) => actors.add(actor)}
         />,
       )
       yield* Effect.sleep(5)
-      expect(changes).toEqual([true, false, true])
+      expect(
+        [...actors].map((actor) => actor.client.getLifecycle()._tag),
+      ).toEqual(["Stopped", "Active"])
+      // A defaultOpen dialog reports no change, and the first actor's stop reports nothing either.
+      expect(changes).toEqual([])
       act(() => root.unmount())
       roots.length = 0
       yield* Effect.sleep(5)
-      expect(changes.at(-1)).toBe(false)
+      expect(changes).toEqual([])
+      expect(
+        [...actors].map((actor) => actor.client.getLifecycle()._tag),
+      ).toEqual(["Stopped", "Stopped"])
       const settled = changes.length
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
       document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
@@ -117,15 +141,24 @@ it.live(
 
 it.live("a controlled dialog follows its prop", () =>
   Effect.sync(() => {
-    const { container, root } = mount(<DialogDemo input={{ open: false }} />)
+    const { container, root } = mount(<DialogDemo input={{}} open={false} />)
     const content = container.querySelector<HTMLElement>("[data-part=content]")!
+    expect(content.hidden).toBe(true)
     act(() =>
       root.render(
         <StrictMode>
-          <DialogDemo input={{ open: true }} />
+          <DialogDemo input={{}} open={true} />
         </StrictMode>,
       ),
     )
     expect(content.hidden).toBe(false)
+    act(() =>
+      root.render(
+        <StrictMode>
+          <DialogDemo input={{}} open={false} />
+        </StrictMode>,
+      ),
+    )
+    expect(content.hidden).toBe(true)
   }),
 )

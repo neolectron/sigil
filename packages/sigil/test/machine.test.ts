@@ -1,101 +1,68 @@
-import { assert, it } from "@effect/vitest"
-import { Effect, Ref } from "effect"
-import { TestClock } from "effect/testing"
-import { Machine } from "sigil/machine"
+import { it } from "@effect/vitest"
+import { Context, Effect, Schema } from "effect"
+import { Event, Machine, State } from "effect-machine"
+import { expect } from "vitest"
+import { h, renderUnsafe } from "sigil/dom"
+import { Elements, useMachine } from "sigil/machine"
 
-type State =
-  | { readonly _tag: "Idle" }
-  | { readonly _tag: "Running"; readonly startedBy: string }
-type Event =
-  { readonly _tag: "Start"; readonly by: string } | { readonly _tag: "Stop" }
+class Greeting extends Context.Service<Greeting, { readonly text: string }>()(
+  "test/Greeting",
+) {}
 
-const make = (log: Ref.Ref<ReadonlyArray<string>>) =>
-  Machine.make<State, Event>()({
-    id: "worker",
-    props: (input: { readonly timeout?: number }) => ({
-      timeout: input.timeout ?? 1000,
-    }),
-    initial: () => ({ _tag: "Idle" }),
-    states: {
-      Idle: {
-        on: {
-          Start: ({ event }) => ({ _tag: "Running", startedBy: event.by }),
-        },
-      },
-      Running: {
-        entry: ({ state }) =>
-          Ref.update(log, (l) => [...l, `entry ${state.startedBy}`]),
-        exit: () => Ref.update(log, (l) => [...l, "exit"]),
-        effects: [
-          () =>
-            Effect.never.pipe(
-              Effect.onInterrupt(() =>
-                Ref.update(log, (l) => [...l, "effect interrupted"]),
-              ),
-            ),
-        ],
-        after: [
-          { delay: ({ props }) => props.timeout, to: () => ({ _tag: "Idle" }) },
-        ],
-        on: { Stop: () => ({ _tag: "Idle" }) },
-      },
-    },
-  })
+const log: Array<string> = []
 
-it("transition is a pure function of state, event and props", () => {
-  const machine = Machine.make<State, Event>()({
-    id: "pure",
-    props: () => ({}),
-    initial: () => ({ _tag: "Idle" }),
-    states: {
-      Idle: {
-        on: {
-          Start: ({ event }) => ({ _tag: "Running", startedBy: event.by }),
-        },
-      },
-      Running: {},
-    },
-  })
-  assert.deepStrictEqual(
-    Machine.transition(
-      machine,
-      { _tag: "Idle" },
-      { _tag: "Start", by: "ann" },
-      {},
-    ),
-    { _tag: "Running", startedBy: "ann" },
-  )
-  assert.strictEqual(
-    Machine.transition(machine, { _tag: "Idle" }, { _tag: "Stop" }, {}),
-    undefined,
-  )
+const LampState = State({ Off: {}, On: { since: Schema.Number } })
+const LampEvent = Event({ Switch: {} })
+
+const lamp = Machine.make({
+  state: LampState,
+  event: LampEvent,
+  initial: LampState.Off,
 })
+  .on(LampState.Off, LampEvent.Switch, () => LampState.On({ since: 1 }))
+  .on(LampState.On, LampEvent.Switch, () => LampState.Off)
+  .spawn(LampState.On, () =>
+    Effect.gen(function* () {
+      const greeting = yield* Greeting
+      const elements = yield* Elements
+      log.push(`${greeting.text} ${elements.id("bulb")}`)
+      return yield* Effect.never
+    }).pipe(
+      Effect.onInterrupt(() => Effect.sync(() => log.push("interrupted"))),
+    ),
+  )
 
-it.effect("interrupts a state's effects when the state is left", () =>
+it.live("useMachine ties an actor to its owner and mirrors its state", () =>
   Effect.gen(function* () {
-    const log = yield* Ref.make<ReadonlyArray<string>>([])
-    const service = yield* Machine.start(make(log), {})
-    service.send({ _tag: "Start", by: "ann" })
-    yield* Effect.yieldNow
-    service.send({ _tag: "Stop" })
-    yield* Effect.yieldNow
-    assert.strictEqual(service.state()._tag, "Idle")
-    assert.deepStrictEqual(yield* Ref.get(log), [
-      "entry ann",
-      "effect interrupted",
-      "exit",
-    ])
-  }).pipe(Effect.scoped),
-)
+    log.length = 0
+    const container = document.createElement("div")
+    const dispose = renderUnsafe(
+      h.div(() => {
+        const handle = useMachine(lamp, {
+          id: "lamp",
+          provide: Context.make(Greeting, { text: "on" }),
+        })
+        return h.button(
+          {
+            id: handle.elements.id("bulb"),
+            onClick: () => handle.send(LampEvent.Switch),
+          },
+          () => handle.state()._tag,
+        )
+      }),
+      container,
+    )
+    const button = container.querySelector("button")!
+    expect(button.textContent).toBe("Off")
 
-it.effect("runs a delayed transition and cancels it on exit", () =>
-  Effect.gen(function* () {
-    const log = yield* Ref.make<ReadonlyArray<string>>([])
-    const service = yield* Machine.start(make(log), { timeout: 500 })
-    service.send({ _tag: "Start", by: "bob" })
-    yield* TestClock.adjust(499)
-    assert.strictEqual(service.state()._tag, "Running")
-    yield* TestClock.adjust(1)
-    assert.strictEqual(service.state()._tag, "Idle")
-  }).pipe(Effect.scoped),
+    button.click()
+
+    expect(button.textContent).toBe("On")
+    expect(log).toEqual(["on lamp:bulb"])
+
+    dispose()
+    yield* Effect.yieldNow
+
+    expect(log).toEqual(["on lamp:bulb", "interrupted"])
+  }),
 )

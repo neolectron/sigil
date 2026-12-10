@@ -1,76 +1,94 @@
 # Machines
 
-Component behaviour lives in a **machine**, separate from markup, as in zag-js. States are a tagged union;
-**state effects** and `after` timers run while their state is active and are interrupted when it is left.
+Component behaviour lives in a **machine**, separate from markup, as in zag-js. Machines are
+[`effect-machine`](https://github.com/cevr/effect-machine) machines: states and events are Schema tagged
+unions, and work that belongs to a state (`.spawn`, `.task`, `.timeout`) is interrupted when the state is
+left. sigil adds what a UI needs around them: element ids, an anatomy, and a handle every renderer can read.
 
 ```ts snippets/machines.test.ts
-const timer = Machine.make<State, Event>()({
-  id: "timer",
-  props: (input: { readonly limitMs?: number }) => ({
-    limitMs: input.limitMs ?? 1000,
-  }),
-  initial: () => ({ _tag: "Idle" }),
-  states: {
-    Idle: { on: { Start: () => ({ _tag: "Running", startedAt: 0 }) } },
-    Running: {
-      effects: [() => Effect.logInfo("ticking").pipe(Effect.forever)],
-      after: [
-        { delay: ({ props }) => props.limitMs, to: () => ({ _tag: "Idle" }) },
-      ],
-      on: { Stop: () => ({ _tag: "Idle" }) },
-    },
-  },
+const TimerState = State({
+  Idle: {},
+  Running: { limitMs: Schema.Number },
 })
+const TimerEvent = Event({ Start: {}, Stop: {} })
+
+const timer = Machine.make({
+  state: TimerState,
+  event: TimerEvent,
+  initial: TimerState.Idle,
+})
+  .on(TimerState.Idle, TimerEvent.Start, () =>
+    TimerState.Running({ limitMs: 500 }),
+  )
+  .on(TimerState.Running, TimerEvent.Stop, () => TimerState.Idle)
+  .spawn(TimerState.Running, () =>
+    Effect.gen(function* () {
+      const elements = yield* Elements
+      yield* Effect.logInfo(`ticking in #${elements.id("root")}`)
+    }),
+  )
+  .timeout(TimerState.Running, {
+    duration: (state) => state.limitMs,
+    event: TimerEvent.Stop,
+  })
 ```
 
-A **transition** is pure, so most behaviour is tested without running anything:
+Machine work reads services like any Effect. `Elements` is the one sigil provides: the stable ids and DOM
+lookup of this actor's parts, so focus and dismissal code stays independent of the renderer.
+
+## Testing
+
+Transition paths are checked without running any work:
 
 ```ts snippets/machines.test.ts
-    Machine.transition(
-      timer,
-      { _tag: "Idle" },
-      { _tag: "Start" },
-      { limitMs: 1 },
-    ),
+const result = yield * simulate(timer, [TimerEvent.Start, TimerEvent.Stop])
+assert.deepStrictEqual(
+  result.states.map((state) => state._tag),
+  ["Idle", "Running", "Idle"],
+)
 ```
 
-An **actor** is a running machine. `Machine.start` ties it to a Scope; delays are tested with `TestClock`:
+An **actor** is a running machine. Timeouts are tested with `TestClock`:
 
 ```ts snippets/machines.test.ts
-const actor = yield * Machine.start(timer, { limitMs: 500 })
-actor.send({ _tag: "Start" })
+const actor = yield * Machine.spawn(timer)
+yield * actor.start
+yield * actor.call(TimerEvent.Start)
 yield * TestClock.adjust(499)
-assert.isTrue(actor.matches("Running"))
+assert.isTrue(actor.client.matches("Running"))
 ```
 
 ## connect and bind
 
 `connect` reads a **handle** and returns the component's API: one function per **part** that returns its
-props. The **anatomy** stamps `data-component` and `data-part`; `actor.elements` gives stable ids.
+props. The **anatomy** stamps `data-component` and `data-part`; `handle.elements` gives stable ids.
 
 ```ts snippets/machines.test.ts
-const parts = Machine.anatomy("timer", ["root", "toggle"])
+const parts = anatomy("timer", ["root", "toggle"])
 
 const connect = (
-  timer: Machine.Handle<State, Event, { readonly limitMs: number }>,
+  timer: Handle<typeof TimerState.Type, typeof TimerEvent.Type>,
 ) => ({
   root: () => ({ ...parts.root, "data-state": timer.state()._tag }),
-  toggle: () => ({
-    ...parts.toggle,
-    id: timer.actor.elements.id("toggle"),
-    "aria-pressed": timer.matches("Running") ? "true" : "false",
-    onClick: () =>
-      timer.send({ _tag: timer.matches("Running") ? "Stop" : "Start" }),
-  }),
-})
 ```
 
-`useMachine` starts an actor under the current owner and returns a handle; `bind` spreads part props:
+`useMachine` spawns an actor under the current owner with the owner's services and its own `Elements`,
+mirrors its state into a signal, and stops it when the owner is disposed. `bind` spreads part props:
 
 ```ts snippets/machines.test.ts
-const api = connect(useMachine(timer, {}))
+const api = connect(useMachine(timer, { name: "timer" }))
 return h.div({ bind: api.root }, h.button({ bind: api.toggle }, "toggle"))
 ```
 
-The same `connect` works in React and effect/ui, which make `state()` reactive their own way
-([adapters](07-adapters.md)). `@sigil/kit` ships `Dialog` and `Tabs` built like this.
+## Kit components
+
+`@sigil/kit` ships `Dialog` and `Tabs` built this way. Each exports its `State` and `Event` schemas, an
+options service, and `setup(input)`, which every renderer's `useMachine` takes:
+
+```ts
+const dialog = Dialog.setup({ autoCloseMs: 10_000 })
+const api = Dialog.connect(useMachine(Dialog.machine, dialog), dialog)
+```
+
+A controlled prop is an event: send `Dialog.follow(open)` when your `open` prop changes. The same `connect`
+works in React and effect/ui ([adapters](07-adapters.md)).

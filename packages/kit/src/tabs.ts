@@ -1,4 +1,6 @@
-import { Machine } from "sigil/machine"
+import { Context, Effect, Schema } from "effect"
+import { Event, Machine, State } from "effect-machine"
+import { anatomy, Elements, type Handle } from "sigil/machine"
 
 /**
  * Tabs with automatic activation: arrow keys, Home and End move focus and
@@ -6,109 +8,111 @@ import { Machine } from "sigil/machine"
  * in the list" combination to guard against.
  */
 
-export type TabsState = { readonly _tag: "Ready"; readonly value: string }
+export const TabsState = State({ Ready: { value: Schema.String } })
+export type TabsState = typeof TabsState.Type
 
-export type TabsEvent =
-  | { readonly _tag: "Select"; readonly value: string }
-  | {
-      readonly _tag: "Move"
-      readonly by: "next" | "previous" | "first" | "last"
-    }
+export const TabsEvent = Event({
+  Select: { value: Schema.String },
+  Move: { by: Schema.Literals(["next", "previous", "first", "last"]) },
+})
+export type TabsEvent = typeof TabsEvent.Type
 
 export interface TabsInput {
   readonly values: ReadonlyArray<string>
-  readonly value?: string
+  /** The tab selected first; the first value by default. To control the selection, send `Select`. */
   readonly defaultValue?: string
   readonly loop?: boolean
   readonly onValueChange?: (value: string) => void
 }
 
-export interface TabsProps {
-  readonly values: ReadonlyArray<string>
-  readonly value: string | undefined
-  readonly defaultValue: string
-  readonly loop: boolean
-  readonly onValueChange: ((value: string) => void) | undefined
+/** The options a tabs actor reads while it runs; `current` reads the latest props. */
+export class TabsOptions extends Context.Service<
+  TabsOptions,
+  { readonly current: () => TabsInput }
+>()("@sigil/kit/TabsOptions") {}
+
+/** What every renderer's `useMachine` takes for a tabs actor. */
+export const setup = (input: TabsInput | (() => TabsInput)) => {
+  const current = typeof input === "function" ? input : () => input
+  return {
+    name: "tabs",
+    input: { value: current().defaultValue ?? current().values[0] ?? "" },
+    provide: Context.make(TabsOptions, { current }),
+  }
 }
 
-export const parts = Machine.anatomy("tabs", [
-  "root",
-  "list",
-  "trigger",
-  "content",
-])
+export const parts = anatomy("tabs", ["root", "list", "trigger", "content"])
 
-const select = (props: TabsProps, value: string): TabsState | undefined => {
-  if (!props.values.includes(value)) return undefined
-  props.onValueChange?.(value)
-  return { _tag: "Ready", value }
-}
+const select = (state: TabsState, value: string) =>
+  TabsOptions.useSync(({ current }) => {
+    const options = current()
+    if (value === state.value || !options.values.includes(value)) return state
+    options.onValueChange?.(value)
+    return TabsState.Ready({ value })
+  })
 
-export const machine = Machine.make<TabsState, TabsEvent>()({
-  id: "tabs",
-  props: (input: TabsInput): TabsProps => ({
-    values: input.values,
-    value: input.value,
-    defaultValue: input.defaultValue ?? input.values[0] ?? "",
-    loop: input.loop ?? true,
-    onValueChange: input.onValueChange,
-  }),
-  initial: (props) => ({
-    _tag: "Ready",
-    value: props.value ?? props.defaultValue,
-  }),
-  reconcile: ({ state, props }) =>
-    props.value !== undefined && props.value !== state.value
-      ? { _tag: "Ready", value: props.value }
-      : undefined,
-  states: {
-    Ready: {
-      on: {
-        Select: ({ props, event, state }) =>
-          event.value === state.value ? undefined : select(props, event.value),
-        Move: ({ props, event, state, elements }) => {
-          const index = props.values.indexOf(state.value)
-          const last = props.values.length - 1
-          const target =
-            event.by === "first"
-              ? 0
-              : event.by === "last"
-                ? last
-                : event.by === "next"
-                  ? index === last
-                    ? props.loop
-                      ? 0
-                      : last
-                    : index + 1
-                  : index === 0
-                    ? props.loop
-                      ? last
-                      : 0
-                    : index - 1
-          const value = props.values[target]!
-          elements.get(`trigger-${value}`)?.focus()
-          return value === state.value ? undefined : select(props, value)
-        },
-      },
-    },
-  },
+export const machine = Machine.make({
+  state: TabsState,
+  event: TabsEvent,
+  initial: (input: { readonly value: string }) => TabsState.Ready(input),
 })
+  .on(TabsState.Ready, TabsEvent.Select, ({ state, event }) =>
+    select(state, event.value),
+  )
+  .on(TabsState.Ready, TabsEvent.Move, ({ state, event }) =>
+    TabsOptions.use(({ current }) => {
+      const { values, loop = true } = current()
+      const index = values.indexOf(state.value)
+      const last = values.length - 1
+      const target =
+        event.by === "first"
+          ? 0
+          : event.by === "last"
+            ? last
+            : event.by === "next"
+              ? index === last
+                ? loop
+                  ? 0
+                  : last
+                : index + 1
+              : index === 0
+                ? loop
+                  ? last
+                  : 0
+                : index - 1
+      return select(state, values[target]!)
+    }),
+  )
+  // Keyboard navigation: when focus is on one of these tabs, it follows the selection. Read from state
+  // changes, so it works whenever the renderer delivers the event, and never steals focus from elsewhere.
+  .background(({ self }) =>
+    Elements.use((elements) =>
+      Effect.callback<never>(() => {
+        const unsubscribe = self.client.subscribe((state) => {
+          if (typeof document === "undefined") return
+          const active = document.activeElement
+          if (active === null || !active.id.startsWith(elements.id("trigger-")))
+            return
+          elements.get(`trigger-${state.value}`)?.focus()
+        })
+        return Effect.sync(unsubscribe)
+      }),
+    ),
+  )
 
 const keys: Record<string, TabsEvent> = {
-  ArrowRight: { _tag: "Move", by: "next" },
-  ArrowLeft: { _tag: "Move", by: "previous" },
-  Home: { _tag: "Move", by: "first" },
-  End: { _tag: "Move", by: "last" },
+  ArrowRight: TabsEvent.Move({ by: "next" }),
+  ArrowLeft: TabsEvent.Move({ by: "previous" }),
+  Home: TabsEvent.Move({ by: "first" }),
+  End: TabsEvent.Move({ by: "last" }),
 }
 
-export const connect = (
-  tabs: Machine.Handle<TabsState, TabsEvent, TabsProps>,
-) => {
-  const { elements } = tabs.actor
+export const connect = (tabs: Handle<TabsState, TabsEvent>) => {
+  const { elements } = tabs
   const value = () => tabs.state().value
   return {
     value,
-    select: (next: string) => tabs.send({ _tag: "Select", value: next }),
+    select: (next: string) => tabs.send(TabsEvent.Select({ value: next })),
     root: () => ({ ...parts.root }),
     list: () => ({
       ...parts.list,
@@ -132,7 +136,7 @@ export const connect = (
       "aria-controls": elements.id(`content-${item}`),
       tabindex: value() === item ? "0" : "-1",
       "data-state": value() === item ? "active" : "inactive",
-      onClick: () => tabs.send({ _tag: "Select", value: item }),
+      onClick: () => tabs.send(TabsEvent.Select({ value: item })),
     }),
     content: (item: string) => () => ({
       ...parts.content,

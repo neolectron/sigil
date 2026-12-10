@@ -4,7 +4,7 @@ import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { type Child, renderUnsafe } from "sigil/dom"
 import { useMachine } from "sigil/machine"
-import { signal } from "sigil/signal"
+import { signal, watch } from "sigil/signal"
 
 const disposers: Array<() => void> = []
 afterEach(() => {
@@ -19,8 +19,15 @@ const mount = (child: () => Child) => {
   return container
 }
 
-const DialogDemo = (props: { readonly input: () => Dialog.DialogInput }) => {
-  const api = Dialog.connect(useMachine(Dialog.machine, props.input))
+const DialogDemo = (props: {
+  readonly input: () => Dialog.DialogInput
+  readonly open?: () => boolean
+}) => {
+  const dialog = Dialog.setup(props.input)
+  const handle = useMachine(Dialog.machine, dialog)
+  const open = props.open
+  if (open !== undefined) watch(() => handle.send(Dialog.follow(open())))
+  const api = Dialog.connect(handle, dialog)
   return (
     <div>
       <button bind={api.trigger}>Open</button>
@@ -95,16 +102,14 @@ it.live(
         .querySelector("#outside")!
         .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
       yield* Effect.sleep(5)
-      expect(changes).toEqual([true, false])
+      expect(changes).toEqual([false])
     }),
 )
 
 it.live("a controlled dialog follows its prop", () =>
   Effect.sync(() => {
     const open = signal(false)
-    const container = mount(() => (
-      <DialogDemo input={() => ({ open: open() })} />
-    ))
+    const container = mount(() => <DialogDemo input={() => ({})} open={open} />)
     const content = container.querySelector<HTMLElement>("[data-part=content]")!
     open.set(true)
     expect(content.hidden).toBe(false)
@@ -117,7 +122,7 @@ it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
   Effect.gen(function* () {
     const values = ["one", "two", "three"] as const
     const container = mount(() => {
-      const api = Tabs.connect(useMachine(Tabs.machine, { values }))
+      const api = Tabs.connect(useMachine(Tabs.machine, Tabs.setup({ values })))
       return (
         <div bind={api.root}>
           <div bind={api.list}>
@@ -131,7 +136,6 @@ it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
         </div>
       )
     })
-    const list = container.querySelector("[role=tablist]")!
     const tabs = Array.from(
       container.querySelectorAll<HTMLElement>("[role=tab]"),
     )
@@ -140,7 +144,8 @@ it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
       "-1",
       "-1",
     ])
-    list.dispatchEvent(
+    tabs[0]!.focus()
+    tabs[0]!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     )
     expect(tabs[2]!.getAttribute("aria-selected")).toBe("true")

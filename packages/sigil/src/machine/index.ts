@@ -1,2 +1,8 @@
-export * as Machine from "./machine.ts"
-export { useMachine } from "./signal.ts"
+export {
+  anatomy,
+  Elements,
+  type Handle,
+  makeElements,
+  type Tagged,
+} from "./machine.ts"
+export { type UseMachineOptions, useMachine } from "./signal.ts"

@@ -4,54 +4,62 @@
 pieces inside an `effect/ui` (effect@4.2.0) app. This is the other direction from `sigil/dom`. The demo is
 [examples/effect-ui-kit](../../examples/effect-ui-kit): kit `Tabs` and `Dialog` machines with effect/ui
 markup, plus a sigil island. [Tests](../../packages/effect-ui/test/effect-ui.test.ts): tabs by click and
-keys (`HtmlPlay` on `TestHost`); dialog effects and stop on unmount, and the island's render, new args,
+keys (`HtmlPlay` on `TestHost`); dialog work, focus return and stop on unmount, and the island's render, new args,
 values sent back and dispose (`BrowserHost` on happy-dom).
 
-## 1. Machine binding: `MachineBinding.make(machine, { name, event })`
+## 1. Machine binding: `MachineBinding.make(machine, name)`
 
-effect/ui has four extension points: Commands, Subscriptions, mounts and per-instance Layers. The binding
-uses three of them:
+kit machines are `effect-machine` machines whose states and events are Schemas (`Tabs.TabsState`,
+`Tabs.TabsEvent`, `Dialog.DialogState`, …). effect/ui has four extension points: Commands, Subscriptions,
+mounts and per-instance Layers. The binding uses three of them:
 
-| Need                                                | effect/ui mechanism                                                                                                                                                                                                      |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| a running machine, per instance, stopped on unmount | `Component.provide((props) => binding.layer(input, props.id))`. A props-function provide builds per instance in the instance Scope; `Layer.effect(Running, Machine.start(...))` stops the machine when that Scope closes |
-| state into the Model                                | `subscriptions: () => [binding.changes((s) => Msg.Changed({ state: s }))]`, a `Stream.callback` over `actor.subscribe`                                                                                                   |
-| events into the machine                             | a silent `Command.Service` (`binding.send(events)`) whose Layer captures the per-instance actor                                                                                                                          |
+| Need                                              | effect/ui mechanism                                                                                                                                                                                                                                             |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a running actor, per instance, stopped on unmount | `Component.provide((props) => binding.layer(Tabs.setup(input), props.id))`. A props-function provide builds per instance in the instance Scope; an `acquireRelease` runs `Machine.spawn` + `start` with `Elements` and the setup's options, and stops the actor |
+| state into the Model                              | `subscriptions: () => [binding.changes((s) => Msg.Changed({ state: s }))]`, a Stream over `actor.changes` (it starts with the current state)                                                                                                                    |
+| events into the actor                             | a silent `Command.Service` (`binding.send(events)`) whose Layer captures the per-instance actor and calls `actor.client.send`; its args Schema is the machine's own `eventSchema`                                                                               |
 
 ```ts
-const TabsMachine = MachineBinding.make(Tabs.machine, { name: "Tabs", event })
+const TabsMachine = MachineBinding.make(Tabs.machine, "tabs")
+const setup = Tabs.setup({ values })
+const Msg = UiSchema.TaggedEnum({
+  ChangedTabs: { state: Tabs.TabsState }, // kit's Schemas, used as they are
+  SentTabs: { events: Schema.Array(Tabs.TabsEvent) },
+})
 
-// in Html.component(...).make({ ... }):
-init: () => ({ tabs: TabsMachine.initial({ values }) }), // pure
+// in Html.component({ model: Schema.Struct({ tabs: Tabs.TabsState }), … }).make({ ... }):
+init: () => ({ tabs: Tabs.TabsState.Ready(setup.input) }), // pure
 update: {
   ChangedTabs: ($, { state }) => $.evolve({ tabs: state }),
   SentTabs: ($, { events }) => $.run(TabsMachine.send(events)),
 },
 subscriptions: () => [TabsMachine.changes((s) => Msg.ChangedTabs({ state: s }))],
 view: (h, model) => {
-  const { handle, spread } = TabsMachine.view({ state: model.tabs, input,
+  const { handle, spread } = TabsMachine.view({ state: model.tabs,
     id: h.props.id, sent: (events) => Msg.SentTabs({ events }) })
   const tabs = Tabs.connect(handle) // kit's own connect, unchanged
   return spread(h.div, tabs.list()).children(values.map((v) =>
     spread(h.button.key(v), tabs.trigger(v)()).children(v)))
 },
 // and on the component:
-Component.provide((props: { readonly id: string }) =>
-  TabsMachine.layer({ values }, props.id))
+Component.provide((props: { readonly id: string }) => TabsMachine.layer(setup, props.id))
 ```
 
 A click: the host sends `SentTabs([Select])`; `update` runs `Send` (synchronously, in the listener);
-`actor.send` transitions; the subscription offers `ChangedTabs`; the next flush renders `aria-selected`.
+`actor.client.send` transitions; `actor.changes` offers `ChangedTabs`; the next flush renders `aria-selected`.
 
-The Dialog's `effects` (Escape and outside-pointer listeners, focus trap) and its `entry`/`exit` (focus in,
-focus back, `onOpenChange`) run as written, in the machine's state Scope inside the instance Layer. effect/ui
-never sees them: an Escape on `document` changes machine state, and the Model follows. The test checks this:
-Escape closes the dialog, focus returns to the trigger, and unmounting while open runs `exit`.
+The Dialog's work owned by `Open` (Escape and outside-pointer listeners, focus in, focus trap, focus back to
+the trigger) and its `.background` (`onOpenChange`) run as written, in the actor inside the instance Layer.
+effect/ui never sees them: an Escape on `document` changes the actor's state, and the Model follows. The test
+checks this: Escape closes the dialog, focus returns to the trigger, and after unmounting an open dialog an
+Escape reports nothing (its listener went away with the actor).
 
 ### `spread`: reusing kit's callback prop bags
 
-kit's `connect` needs a `Handle`. Inside a view there is no live actor, only the Model. So `view()` builds a
-Handle from the mirrored state whose `send` only records. `spread(builder, bag)` then applies the bag:
+kit's `connect` needs a `Handle`. A view only has the Model, so `view()` builds a Handle whose `state()` is the
+mirrored state, whose `elements` are `makeElements(name, id)` (the same ids the actor's `Elements` uses), and
+whose `send` only records. `handle.actor` is the live `ActorRef`, looked up by id when a callback reads it
+(kit's tab keys read `actor.client.getSnapshot()`). `spread(builder, bag)` then applies the bag:
 
 - A `string`, `number` or `true` value becomes `.attr(key, …)`. `false` and `undefined` remove the attribute.
 - An `onX` callback becomes `.on("x", payload => …, { preventDefault: true })`. The handler replays kit's
@@ -86,64 +94,79 @@ h.div.onMount(Tally({ step }).pipe(Mount.map((n) => Msg.Added({ n }))))
 - **Dispose**: the mount Scope closes when the element leaves the view. A finalizer disposes the owner and
   removes the nodes (tested with `onCleanup`).
 
-## 3. Mismatches between statechart + callbacks and TEA messages
+## 3. Mismatches between state machines + callbacks and TEA messages
+
+### Gone with effect-machine
+
+- **Schemas declared twice.** States and events are now kit's Schemas (`State(...)`/`Event(...)`). Messages,
+  the Model and the `Send` args use them directly; the example and the test declare none. Their types are
+  `Schema.Codec<Variants & Brand, unknown>`: the brand works as a Model field, a message field and Command
+  args (tsc, tests and the example build agree). A hand-written `Schema.TaggedStruct("Ready", …)` is now
+  rejected, because it lacks the brand: only values built by kit's constructors or decoded by kit's Schema
+  fit. One limit: the Encoded side is typed `unknown`, so code that encodes a Model or a message (devtools,
+  SSR) gets no typed encoded payload.
+- **Copied id format.** The view and the actor both call sigil's `makeElements(name, id)`.
+- **A stub actor in the view.** The `Handle` no longer carries props, a subscribe or tag queries. `handle.actor`
+  is the real `ActorRef`, kept in a per-binding map from id to actor while the Layer lives.
+- **`event` option.** `make` takes the event Schema from `machine.eventSchema`.
+
+### Still there
 
 1. **Events are data in effect/ui and callbacks in kit.** effect/ui handlers return a message from a plain
    payload (`{ key, shift, … }`), never a DOM event. kit bags hold closures that call `send` and
    `event.preventDefault()`. `spread` bridges the two by replaying the callback against a recording `send`.
-   This works because kit follows a convention: it prevents the default exactly when it sends. That matches
-   effect/ui's "a returned message prevents". A kit handler that reads `event.target`, or prevents without
-   sending, would break.
-2. **Schemas everywhere.** Messages, Command args and the Model must be Schemas. Machines are plain TS
-   unions, so `TabsEvent`/`DialogEvent`/states are declared again
-   ([examples/effect-ui-kit/src/kit.ts](../../examples/effect-ui-kit/src/kit.ts)) and nothing checks they
-   match the machine types beyond assignability.
-3. **Callbacks in input** (`onValueChange`, `onOpenChange`) cannot be props: props are Schemas and the
-   Layer is built once. Use `$.emit` on `Changed` instead. Controlled props (`value`, `open`) are not wired:
-   `reconcile`/`setProps` would need a keyed provide or a Command.
-4. **Two sources of state.** The live state is in the machine and the Model has a copy that lags by one
-   Subscription hop. `update` must not branch on `model.state` to predict a transition. Send the event and
-   let the machine decide.
+   This works because kit prevents the default exactly when it sends, which matches effect/ui's "a returned
+   message prevents". A kit handler that reads `event.target`, or prevents without sending, would break.
+   A handler that reads the actor right after sending sees the state from before: on an arrow key, kit's
+   tabs focus the trigger that was selected, not the new one, because the event is only recorded.
+2. **The initial state is written by the component.** `init` is pure and runs before the Layer, and
+   `effect-machine` does not expose a machine's `initial(input)` when it takes an input (`machine.initial`
+   is `undefined`; only the internal `_initial` exists). So `init` builds it with kit's constructors
+   (`Tabs.TabsState.Ready(setup.input)`, `Dialog.DialogState.Closed`). The first `Changed` replaces it with
+   the actor's state, so a mismatch only shows for one flush.
+3. **Callbacks in input** (`onValueChange`, `onOpenChange`) cannot be props: props are Schemas and the Layer
+   is built once. Pass them in `setup`, or use `$.emit` on `Changed`. Controlled props (`value`, `open`) are
+   not wired: sending `Dialog.follow(open)` on a prop change would need a keyed provide or a Command.
+4. **Two sources of state.** The live state is in the actor and the Model has a copy that lags by one
+   Subscription hop. `update` must not branch on the Model to predict a transition. Send the event and let
+   the actor decide.
 5. **Timing.** sigil commits state and DOM in the same `send`. In effect/ui the DOM changes one flush later.
-   Dialog's `entry` focuses the content after `Effect.yieldNow`. It works on happy-dom (asserted), but a real
-   browser refuses to focus `hidden` content if the flush has not happened yet. That is **not verified in a
-   browser** here: no Chrome was reachable.
-6. **Ids are a contract.** Machine effects find elements with `elements.get(part)`, which reads
-   `getElementById(id + ":" + part)`. The binding repeats sigil's private id format so view and machine
-   agree. Machine effects also assume the real DOM: on `TestHost` (Play) those lookups find nothing. Tabs
-   still pass there; the Dialog test needs `BrowserHost`.
-7. **The Handle mixes render data and a live store** (`handle.actor.props()`, `.elements`, `.subscribe`).
-   A view-time Handle has to stub `setProps`/`subscribe`.
+   The Dialog focuses its content once it is visible (`whenVisible`). This works on happy-dom (asserted),
+   **not verified in a browser** here.
+6. **Unmount does not wait for the stop.** The release calls `actor.client.stop()`, which forks the stop.
+   Awaiting `actor.stop` hangs the `TestHost` teardown (observed: the tabs test never finishes): the stop
+   runs on a detached fiber, and the host's test Scheduler likely no longer drives it once the test is over.
+   On `BrowserHost` both work.
+7. **Machine effects assume the real DOM.** On `TestHost` (Play) `elements.get` finds nothing. Tabs still
+   pass there; the Dialog test needs `BrowserHost`.
 
 ## 4. effect/ui versus sigil for this
 
 - **Better in effect/ui**: lifetimes come from the framework (per-instance Layers, keyed Subscriptions,
-  mount Scopes), so the machine's stop is one `Layer.effect`. `HtmlPlay` drives the real Command, Layer and
-  Subscription with role locators, and the message log shows `SentTabs`/`ChangedTabs` as data. Island
-  args are compared by Schema before they reach sigil.
+  mount Scopes), so the actor's stop is one `acquireRelease`. `HtmlPlay` drives the real Command, Layer and
+  Subscription with role locators, and the message log shows `SentTabs`/`ChangedTabs` as kit's own data.
+  Island args are compared by Schema before they reach sigil.
 - **Worse in effect/ui**: every interaction takes two messages and two passes (`Sent`, then `Changed`),
-  and the whole component view is re-run and diffed where sigil patches one attribute. The schema
-  duplication, the event bridge and the one-flush lag come from TEA, not from the binding. Mount bodies
-  don't run on `TestHost`, so islands are tested on `BrowserHost` + happy-dom with real sleeps.
+  and the whole component view is re-run and diffed where sigil patches one attribute. The event bridge
+  and the one-flush lag come from TEA, not from the binding. Mount bodies don't run on `TestHost`, so
+  islands are tested on `BrowserHost` + happy-dom with real sleeps.
 
 ## 5. Core changes that would help (not made: outside this package)
 
-- `sigil/machine`: export the scope id format (`Machine.scope(machineId, id)`). The binding copies
-  `${id}:${part}` today.
-- kit `connect`: take `{ state, props, scope, send }` instead of a full `Handle` with `service`, so a pure
-  view can call it without a stub actor.
+- `effect-machine`: a public `initial(input)` for machines with an input, so `init` can stay pure without
+  repeating the machine's first state (mismatch 2).
 - kit `connect`: optionally emit **event descriptors** (`onClick: { _tag: "Toggle" }` and a key table
   `onKeyDown: { ArrowRight: Move(next) }`) next to the callbacks. Message-based renderers (effect/ui,
-  terminals, native) could then map them without replaying closures.
-- Ship Schemas for kit events and states (`Tabs.Event`, `Dialog.State`). That removes mismatch 2 and gives
-  devtools typed payloads.
+  terminals, native) could then map them without replaying closures, and the tab focus after a key would
+  no longer depend on reading the actor right after a send.
+- kit `setup`: return the initial state next to `input`, which would also cover mismatch 2.
 
 ## 6. Lessons
 
-- The **per-instance Layer** is effect/ui's home for an external store. A Command lives for one event,
+- The **per-instance Layer** is effect/ui's home for an external store such as an actor. A Command lives for one event,
   Commands cannot reach a Subscription's resources, and `UiAtom` would need a registry and an
   instance-keyed family.
 - A Subscription that offers the current value first avoids a separate "load initial state" step.
-  `initial()` stays pure, which keeps SSR possible.
+  `init` stays pure, which keeps SSR possible.
 - One `connect` can serve React, sigil and effect/ui only if prop bags stay plain data, or callbacks keep
   the rule "send iff prevent".

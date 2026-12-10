@@ -14,5 +14,8 @@
   "peerDependencies": {
     "effect": "4.2.0"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "dependencies": {
+    "effect-machine": "0.32.2"
+  }
 }

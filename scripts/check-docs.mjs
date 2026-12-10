@@ -43,7 +43,14 @@ for (const file of walk(path.join(root, "docs/guide")).filter((f) =>
 
 const retired = [
   [/\brenderSync\b/, "renderUnsafe"],
-  [/\bstartSync\b/, "Machine.startUnsafe"],
+  [
+    /\b(?:startSync|startUnsafe)\b|\bMachine\.(?:transition|Actor|Elements|Handle|anatomy)\b/,
+    "useMachine / Machine.spawn / simulate / Elements / Handle / anatomy",
+  ],
+  [
+    /\breconcile:|\b(?:actor|handle|service|machine)\.setProps\b/,
+    "a controlled prop that sends an event",
+  ],
   [/\bmountScoped\b/, "mount"],
   [/\brenderTree\b(?!Unsafe)/, "renderTreeUnsafe"],
   [
