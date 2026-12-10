@@ -46,6 +46,12 @@ page and on guide snippets that no longer match the code.
 | **action**      | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                   | `action(fn)`                |
 | **AsyncResult** | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                               | `effect/reactivity`         |
 
+## Server-sent events — `sigil/sse`
+
+| Term                   | Meaning                                                                             | Code                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| **server-sent events** | A `text/event-stream` response; each event's `data:` is JSON decoded with a Schema. | `events(url, schema)` (Stream), `sse(url, schema)` (signal) |
+
 ## Views — `sigil/render`, `sigil/dom`
 
 | Term               | Meaning                                                                                                  | Code                                                                 |

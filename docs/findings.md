@@ -3,6 +3,18 @@
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 
+## 2026-12-10 — measured against effect/ui, server-sent events
+
+- **Both frameworks write only the changed text node.** The difference is upstream of the DOM: sigil re-runs one
+  accessor, effect/ui re-runs one to four `view`s and diffs (5× the CPU when a counter sits beside a 1000-item
+  list). effect/ui wins on heap per bound node, server render speed, hydration, and compile-time service
+  checks. Full table: [vs-effect-ui.md](vs-effect-ui.md).
+- **`sigil/sse`**: a Schema-typed server-sent event stream as a signal or a Stream. The dashboard now takes its
+  prices from a real SSE endpoint; 3 DOM mutations per event.
+- **Effect's `Sse.decode*` treats `retry:` as a failure**, which drops a spec-following connection after its
+  first event. Found by the browser check, not by unit tests with hand-written bodies: the fake server never
+  sent `retry:` first.
+
 ## 2026-12-10 — effect-machine replaces sigil's interpreter
 
 - **One machine library, not two.** Machines are now `effect-machine` 0.32.2 (cevr): Schema states and

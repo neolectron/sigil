@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>sigil vs effect/ui</title>
+    <script>
+      // Records when the app's first render is in the DOM, for bench/vs/startup.ts.
+      new MutationObserver((_, observer) => {
+        if (document.querySelector("#app button") !== null) {
+          window.firstRender = performance.now()
+          observer.disconnect()
+        }
+      }).observe(document, { childList: true, subtree: true })
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/vs.ts"></script>
+  </body>
+</html>

@@ -70,14 +70,19 @@ export const labels = (
     label: `${adjectives[random(adjectives.length)]} ${colours[random(colours.length)]} ${nouns[random(nouns.length)]}`,
   }))
 
-/** What every implementation exposes to the driver. Each call returns after the DOM is updated. */
+/**
+ * What every implementation exposes to the driver. Each call returns after the
+ * DOM is updated, or returns a promise that settles once it is (effect/ui
+ * renders on a microtask).
+ */
+type Done = void | Promise<void>
 export interface Bench {
-  readonly run: () => void
-  readonly runLots: () => void
-  readonly add: () => void
-  readonly update: () => void
-  readonly clear: () => void
-  readonly swap: () => void
-  readonly select: (index: number) => void
-  readonly remove: (index: number) => void
+  readonly run: () => Done
+  readonly runLots: () => Done
+  readonly add: () => Done
+  readonly update: () => Done
+  readonly clear: () => Done
+  readonly swap: () => Done
+  readonly select: (index: number) => Done
+  readonly remove: (index: number) => Done
 }

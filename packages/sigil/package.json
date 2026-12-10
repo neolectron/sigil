@@ -9,7 +9,8 @@
     "./render": "./src/render/index.ts",
     "./dom": "./src/dom/index.ts",
     "./tree": "./src/tree/index.ts",
-    "./router": "./src/router/index.ts"
+    "./router": "./src/router/index.ts",
+    "./sse": "./src/sse/index.ts"
   },
   "peerDependencies": {
     "effect": "4.2.0"

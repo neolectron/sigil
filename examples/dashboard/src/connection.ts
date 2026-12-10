@@ -1,9 +1,9 @@
-import { Effect, Schedule, Schema } from "effect"
+import { Schema, Stream } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { Market } from "./Market.ts"
 
 /**
- * The feed's lifecycle as a statechart. The price loop is work owned by
+ * The feed's lifecycle as a statechart. The price stream is work owned by
  * `Live`, so pausing or disconnecting interrupts it: there is no "is the
  * interval still running?" flag anywhere. Retries back off with a timeout
  * owned by `Retrying`, and a connect result that arrives after the user
@@ -28,9 +28,6 @@ export const ConnectionEvent = Event({
   Disconnect: {},
 })
 export type ConnectionEvent = typeof ConnectionEvent.Type
-
-/** Time between two price ticks while `Live`. */
-export const tickMs = 120
 
 export const connection = Machine.make({
   state: ConnectionState,
@@ -66,11 +63,9 @@ export const connection = Machine.make({
   .on(ConnectionState.Retrying, ConnectionEvent.Connect, ({ state }) =>
     ConnectionState.Connecting({ attempt: state.attempt + 1 }),
   )
+  // The price stream (an SSE connection in the app) is owned by Live: Pause and Disconnect close it.
   .spawn(ConnectionState.Live, () =>
-    Market.use((market) => market.tick).pipe(
-      Effect.repeat(Schedule.spaced(tickMs)),
-      Effect.asVoid,
-    ),
+    Market.use((market) => Stream.runForEach(market.updates, market.apply)),
   )
   .on(ConnectionState.Live, ConnectionEvent.Pause, () => ConnectionState.Paused)
   .on(

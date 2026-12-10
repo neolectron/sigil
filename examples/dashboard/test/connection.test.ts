@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing"
 import { ConnectionEvent, connection } from "../src/connection.ts"
 import { Market } from "../src/Market.ts"
 
-it.effect("the price loop lives exactly as long as the Live state", () =>
+it.effect("the price stream lives exactly as long as the Live state", () =>
   Effect.gen(function* () {
     const market = yield* Market
     const feed = yield* Machine.spawn(connection)
@@ -17,7 +17,7 @@ it.effect("the price loop lives exactly as long as the Live state", () =>
     assert.isTrue(feed.client.matches("Live"))
     const before = market.ticks()
     yield* TestClock.adjust(1000)
-    assert.isAtLeast(market.ticks() - before, 7)
+    assert.isAtLeast(market.ticks() - before, 9)
     yield* feed.send(ConnectionEvent.Pause)
     const paused = market.ticks()
     yield* TestClock.adjust(5000)
@@ -28,7 +28,7 @@ it.effect("the price loop lives exactly as long as the Live state", () =>
     yield* feed.call(ConnectionEvent.Disconnect)
     assert.strictEqual(feed.client.getSnapshot()._tag, "Offline")
     yield* feed.stop
-  }).pipe(Effect.provide(Market.layer)),
+  }).pipe(Effect.provide(Market.layerSimulated(100))),
 )
 
 it.effect("transition paths are checked without running any work", () =>
@@ -43,5 +43,5 @@ it.effect("transition paths are checked without running any work", () =>
       result.states.map((state) => state._tag),
       ["Offline", "Connecting", "Retrying", "Connecting", "Offline"],
     )
-  }).pipe(Effect.provide(Market.layer)),
+  }).pipe(Effect.provide(Market.layerSimulated(100))),
 )

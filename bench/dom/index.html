@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <title>sigil dom bench</title>
+    <script>
+      // With ?start, records when 1000 rows are in the DOM (bench/vs/startup.ts).
+      if (location.search.includes("start"))
+        new MutationObserver((_, observer) => {
+          if (document.getElementsByTagName("tr").length >= 1000) {
+            window.firstRender = performance.now()
+            observer.disconnect()
+          }
+        }).observe(document, { childList: true, subtree: true })
+    </script>
   </head>
   <body>
     <table>

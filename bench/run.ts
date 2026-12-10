@@ -1,7 +1,9 @@
 /**
  * Runs the js-framework-benchmark operations in headless Chrome for each
  * implementation in bench/dom and prints the median script + layout time.
- * Usage: node bench/run.ts [--impls=vanilla,sigil,react] [--runs=12] [--chrome=path]
+ * Usage: node bench/run.ts [--impls=vanilla,sigil,effectui,react] [--runs=12] [--chrome=path]
+ * An operation that returns a promise (effect/ui renders on a microtask) is
+ * awaited inside the timed span; synchronous ones are not.
  * (needs `vite preview` of bench/dom on :4173: `pnpm bench:dom`).
  */
 import { chromium } from "playwright-core"
@@ -47,16 +49,23 @@ for (const impl of impls) {
     for (let i = 0; i < runs + 2; i++) {
       const time = await page.evaluate(
         ([setup, op]) => {
+          type Done = void | Promise<void>
           const b = (
-            window as never as { bench: Record<string, (n?: number) => void> }
+            window as never as { bench: Record<string, (n?: number) => Done> }
           ).bench
-          new Function("b", setup)(b)
-          void document.body.offsetHeight
-          ;(window as never as { gc: () => void }).gc()
-          const start = performance.now()
-          new Function("b", op)(b)
-          void document.body.offsetHeight
-          return performance.now() - start
+          const timed = () => {
+            void document.body.offsetHeight
+            ;(window as never as { gc: () => void }).gc()
+            const start = performance.now()
+            const end = () => {
+              void document.body.offsetHeight
+              return performance.now() - start
+            }
+            const done = new Function("b", `return ${op}`)(b) as Done
+            return done === undefined ? end() : done.then(end)
+          }
+          const settle = new Function("b", `return ${setup}`)(b) as Done
+          return settle === undefined ? timed() : settle.then(timed)
         },
         [setup, op] as const,
       )
@@ -64,9 +73,16 @@ for (const impl of impls) {
     }
     results[impl]![name] = median(samples).toFixed(1)
   }
+  // Promise-returning implementations need the runs settled first.
+  await page.evaluate(
+    () =>
+      (window as never as { bench: Record<string, () => void | Promise<void>> })
+        .bench["run"]!() ?? undefined,
+  )
   const extra = await page.evaluate(() => {
-    const b = (window as never as { bench: Record<string, () => void> }).bench
-    b["run"]!()
+    const b = (
+      window as never as { bench: Record<string, () => void | Promise<void>> }
+    ).bench
     const gc = (window as never as { gc: () => void }).gc
     gc()
     gc()
@@ -85,16 +101,20 @@ for (const impl of impls) {
       childList: true,
       subtree: true,
     })
-    b["swap"]!()
-    const swapMutations = observer
-      .takeRecords()
-      .reduce((n, r) => n + r.addedNodes.length + r.removedNodes.length, 0)
-    return {
+    const moves = () =>
+      observer
+        .takeRecords()
+        .reduce((n, r) => n + r.addedNodes.length + r.removedNodes.length, 0)
+    const result = (swapMutations: number) => ({
       memory: (memory / 1e6).toFixed(1) + " MB",
       elements: String(nodes),
       nodes: String(count),
       swapMutations: String(swapMutations),
-    }
+    })
+    const swapped = b["swap"]!()
+    return swapped === undefined
+      ? result(moves())
+      : swapped.then(() => result(moves()))
   })
   results[impl]!["heap after 1k rows"] = extra.memory
   results[impl]!["DOM nodes for 1k rows"] = extra.nodes

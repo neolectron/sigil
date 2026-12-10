@@ -46,6 +46,7 @@ export const noteRoute = Route.make(notesRoute, {
 - [docs/adapters/](docs/adapters/README.md): renderers and bindings, with a comparison matrix.
 - [docs/styling.md](docs/styling.md): the examples' design system (`@sigil/design`, yumcss), build-time CSS,
   the terminal backend, sizes.
+- [docs/vs-effect-ui.md](docs/vs-effect-ui.md): sigil and effect/ui measured on the same apps.
 - [docs/performance.md](docs/performance.md): DOM and bundle benchmarks, what was optimised.
 - [docs/findings.md](docs/findings.md): running log of what we learned.
 - [docs/research/](docs/research/): the research behind it, with source references.
