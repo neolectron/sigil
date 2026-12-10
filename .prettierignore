@@ -1,3 +1,5 @@
 pnpm-lock.yaml
 dist
 docs/research
+docs/dx.html
+scripts/dx/results.json

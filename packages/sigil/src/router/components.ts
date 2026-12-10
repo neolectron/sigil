@@ -1,6 +1,7 @@
 import {
   type Accessor,
   computed,
+  type InjectionKey,
   injectionKey,
   provide,
   inject,
@@ -29,9 +30,23 @@ import {
 import type { Match, Router } from "./router.ts"
 
 export const RouterKey = injectionKey<Router>("sigil/Router")
+const OptionalRouterKey: InjectionKey<Router | null> = {
+  id: RouterKey.id,
+  defaultValue: null,
+}
 const DepthKey = injectionKey<number>("sigil/OutletDepth", 0)
 
-export const useRouter = (): Router => inject(RouterKey)
+/** The router provided by `RouterView` or `RouterProvider`; `caller` names the hook in the error. */
+const routerFor = (caller: string): Router => {
+  const router = inject(OptionalRouterKey)
+  if (router === null)
+    throw new Error(
+      `${caller} needs a router: render this component under <RouterView router={router} /> or <RouterProvider router={router}>`,
+    )
+  return router
+}
+
+export const useRouter = (): Router => routerFor("useRouter")
 
 const nearest = <
   K extends "pendingComponent" | "errorComponent" | "notFoundComponent",
@@ -104,7 +119,7 @@ const MatchAt = (router: Router, depth: number): Child => {
 
 /** Renders the child match of the route that renders it. */
 export const Outlet = component((): Child =>
-  MatchAt(inject(RouterKey), inject(DepthKey)),
+  MatchAt(routerFor("Outlet"), inject(DepthKey)),
 )
 
 /** Makes `router` available to Links and `useMatch` outside the RouterView, such as in portals. */
@@ -151,10 +166,12 @@ export interface MatchHandle<T extends AnyTypedRoute> {
  * valid while the component is mounted.
  */
 export const useMatch = <T extends AnyTypedRoute>(route: T): MatchHandle<T> => {
-  const router = inject(RouterKey)
+  const router = routerFor("useMatch")
   const match = untrack(() => router.matches().find((m) => m.route === route))
   if (match === undefined)
-    throw new Error(`useMatch: ${route.fullPath} is not in the current branch`)
+    throw new Error(
+      `useMatch(${route.fullPath}): that route is not matched at "${untrack(router.location).pathname}". Call useMatch(route) only in the component of that route or of a route below it; elsewhere read useRouter().matches(), or pass the data down as a prop`,
+    )
   return {
     data: () => match.data() as DataOf<T>,
     params: match.params as ParamsOf<T>,
@@ -178,8 +195,8 @@ export type LinkProps<T extends AnyTypedRoute> = {
   readonly children?: Child
   readonly class?: string
   readonly preload?: "intent" | false
-} & (HrefArgs<ParamsOf<T>, SearchOf<T>> extends [options?: infer O]
-  ? Partial<NonNullable<O>>
+} & ([] extends HrefArgs<ParamsOf<T>, SearchOf<T>>
+  ? Partial<NonNullable<HrefArgs<ParamsOf<T>, SearchOf<T>>[0]>>
   : HrefArgs<ParamsOf<T>, SearchOf<T>>[0]) &
   Omit<Props, "children" | "class" | "href">
 
@@ -204,7 +221,7 @@ const isActive = (
  */
 export const Link: <T extends AnyTypedRoute>(props: LinkProps<T>) => Child =
   component(<T extends AnyTypedRoute>(props: LinkProps<T>): Child => {
-    const router = inject(RouterKey)
+    const router = routerFor("Link")
     const { to, params, search, hash, preload, children, ...rest } =
       props as LinkProps<T> & {
         readonly params?: Record<string, unknown>
@@ -242,4 +259,5 @@ export const Link: <T extends AnyTypedRoute>(props: LinkProps<T>) => Child =
   })
 
 /** A thin bar while a navigation loads, for the layout. */
-export const usePending = (): Accessor<boolean> => inject(RouterKey).pending
+export const usePending = (): Accessor<boolean> =>
+  routerFor("usePending").pending

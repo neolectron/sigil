@@ -3,6 +3,20 @@
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 
+## 2026-12-10 — four-way comparison, DX study
+
+- **Measured against Solid 2 and TanStack Router + React too** ([comparison.md](comparison.md)). Solid wins
+  raw create speed, heap and the smallest routed app (22 kB vs sigil's 38 kB); sigil wins select, counter
+  bundle (2.6 kB) and click-to-render after hover (3 ms; it is the only stack that preloads on hover by
+  default). All four write one text node per click.
+- **DX** ([dx.md](dx.md), [dx.html](dx.html), `pnpm dx`): sigil has the smallest API and the only content-model
+  type check, but no HMR, scaffold or devtools, and a read-once signal (`{count()}`) still fails silently.
+  Error messages for four common mistakes now name the fix; `packages/sigil/AGENTS.md` is an API page for
+  agents, kept complete by a test.
+- **Bug found by the type probes:** `Link({ to })` compiled without the route's required `params`
+  (`[options] extends [options?: infer O]` is true for a required tuple). Fixed with `[] extends HrefArgs`;
+  a `@ts-expect-error` test fails on the old type.
+
 ## 2026-12-10 — measured against effect/ui, server-sent events
 
 - **Both frameworks write only the changed text node.** The difference is upstream of the DOM: sigil re-runs one

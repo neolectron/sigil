@@ -1,8 +1,11 @@
 /**
- * Code size of the same apps written idiomatically in sigil and effect/ui
- * (bench/vs/counter.*.ts, todo.*.ts, granularity.*.ts), all formatted by the
+ * Code size of the same apps written idiomatically in sigil, effect/ui,
+ * React 19 (`createElement`, no JSX) and Solid 2 (JSX)
+ * (bench/vs/counter.*, todo.*), all formatted by the
  * repo's prettier. Lines are non-blank lines outside comments; tokens are
- * identifiers, literals, operators and punctuation, comments excluded.
+ * identifiers, literals, operators and punctuation, comments excluded; in
+ * JSX, text between tags counts as literals too, which is close enough for
+ * these apps.
  *
  * Usage: node bench/vs/ceremony.ts
  */
@@ -31,10 +34,15 @@ const lines = [
   "|---|---|---:|---:|---:|---:|",
 ]
 for (const [name, file] of pairs) {
-  for (const fw of ["sigil", "effectui"]) {
-    const m = measure(`./${file}.${fw}.ts`)
+  for (const [suffix, label] of [
+    ["sigil.ts", "sigil"],
+    ["effectui.ts", "effect/ui"],
+    ["react.ts", "React 19"],
+    ["solid.tsx", "Solid 2"],
+  ]) {
+    const m = measure(`./${file}.${suffix}`)
     lines.push(
-      `| ${name} | ${fw === "effectui" ? "effect/ui" : fw} | ${m.lines} | ${m.tokens} | ${m.chars} | ${m.imports} |`,
+      `| ${name} | ${label} | ${m.lines} | ${m.tokens} | ${m.chars} | ${m.imports} |`,
     )
   }
 }

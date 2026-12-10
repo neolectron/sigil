@@ -1,11 +1,14 @@
 /**
- * What one click changes in the DOM, sigil vs effect/ui, on the same page:
- * a header, 1000 static items and a counter (granularity.sigil.ts,
- * granularity.effectui.ts). For each shape it records, in headless Chrome:
+ * What one click changes in the DOM, on the same page in sigil, effect/ui,
+ * Solid 2 and React 19 (memoised): a header, 1000 static items and a counter
+ * (granularity.*.ts). For each shape it records, in headless Chrome:
  * MutationObserver records, DOM nodes touched, which user functions re-ran,
  * and the time from the click to the forced layout.
  *
- * Usage: node bench/vs/granularity.ts [--runs=31] (needs `vite preview` of
+ * The `-lazy` shapes exist where the framework has an opt-in to skip an
+ * unchanged subtree: effect/ui's `h.lazy` and React's `useMemo`.
+ *
+ * Usage: node bench/vs/granularity.ts [--runs=31] [--fw=sigil,effectui,solid,react] (needs `vite preview` of
  * bench/dom on :4173, see docs/vs-effect-ui.md).
  */
 import { chromium } from "playwright-core"
@@ -25,7 +28,16 @@ const variants = [
   "same-lazy",
   "rows",
 ]
-const frameworks = ["sigil", "effectui"]
+const frameworks = (flag("fw") ?? "sigil,effectui,solid,react").split(",")
+const lazyVariants: Record<string, ReadonlyArray<string>> = {
+  effectui: ["lifted-lazy", "same-lazy"],
+  react: ["same-lazy"],
+}
+const labels: Record<string, string> = {
+  effectui: "effect/ui",
+  solid: "Solid 2",
+  react: "React 19",
+}
 
 interface Page {
   readonly vs: {
@@ -55,6 +67,8 @@ out.push(
 )
 for (const variant of variants) {
   for (const fw of frameworks) {
+    if (variant.endsWith("-lazy") && !lazyVariants[fw]?.includes(variant))
+      continue
     const page = await browser.newPage()
     await page.goto(
       `http://localhost:4173/vs.html?app=granularity&fw=${fw}&variant=${variant}`,
@@ -108,7 +122,7 @@ for (const variant of variants) {
         })
       })
     })
-    const label = fw === "effectui" ? "effect/ui" : fw
+    const label = labels[fw] ?? fw
     const runsText = (r: Record<string, number>) =>
       Object.entries(r)
         .map(([k, n]) => `${k} ×${n}`)
@@ -212,7 +226,7 @@ for (const variant of ["same", "texts"]) {
       await page.close()
     }
     heap.push(
-      `| ${variant === "texts" ? "10 000 bound text nodes" : "header + 1000 items + counter"} | ${fw === "effectui" ? "effect/ui" : fw} | ${(median(samples) / 1e6).toFixed(2)} MB | ${nodes} |`,
+      `| ${variant === "texts" ? "10 000 bound text nodes" : "header + 1000 items + counter"} | ${labels[fw] ?? fw} | ${(median(samples) / 1e6).toFixed(2)} MB | ${nodes} |`,
     )
   }
 }

@@ -260,6 +260,13 @@ describe("router", () => {
     }),
   )
 
+  it("a Link to a route with params requires them", () => {
+    // @ts-expect-error `params` is required for /posts/:id
+    void Link({ to: postRoute, children: "x" })
+    void Link({ to: postRoute, params: { id: 1 }, children: "x" })
+    void Link({ to: postsRoute, children: "x" })
+  })
+
   it.live("marks the active link", () =>
     Effect.gen(function* () {
       const { container, router, settled } = setup("/posts/1")

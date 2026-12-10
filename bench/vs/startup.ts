@@ -2,8 +2,8 @@
  * Cold start: a fresh browser context per sample (empty HTTP and code cache),
  * then the time from navigation start until the first render is in the DOM
  * (`window.firstRender`, set by a MutationObserver in the page's HTML) and the
- * first contentful paint. Pages: the counter app (bench/vs/counter.*.ts) and
- * 1000 rows of the js-framework-benchmark table (bench/dom/src/*.ts, `?start`).
+ * first contentful paint. Pages: the counter and list + form apps
+ * (bench/vs/counter.*, todo.*) in four stacks, and 1000 rows of the js-framework-benchmark table (bench/dom/src/*.ts, `?start`).
  *
  * Usage: node bench/vs/startup.ts [--runs=15] [--throttle=1,4] (needs `vite
  * preview` of bench/dom on :4173).
@@ -20,14 +20,27 @@ const chrome =
   flag("chrome") ?? "/etc/profiles/per-user/neolectron/bin/google-chrome"
 
 const pages: ReadonlyArray<readonly [string, string]> = [
-  ["counter, sigil", "vs.html?app=counter&fw=sigil"],
-  ["counter, effect/ui", "vs.html?app=counter&fw=effectui"],
-  ["list + form, sigil", "vs.html?app=todo&fw=sigil"],
-  ["list + form, effect/ui", "vs.html?app=todo&fw=effectui"],
+  ...(["counter", "todo"] as const).flatMap((app) =>
+    (
+      [
+        ["sigil", "sigil"],
+        ["effectui", "effect/ui"],
+        ["react", "React 19"],
+        ["solid", "Solid 2"],
+      ] as const
+    ).map(
+      ([fw, label]) =>
+        [
+          `${app === "todo" ? "list + form" : app}, ${label}`,
+          `vs.html?app=${app}&fw=${fw}`,
+        ] as const,
+    ),
+  ),
   ["1000 rows, vanilla", "?impl=vanilla&start"],
   ["1000 rows, sigil", "?impl=sigil&start"],
   ["1000 rows, effect/ui", "?impl=effectui&start"],
   ["1000 rows, React 19", "?impl=react&start"],
+  ["1000 rows, Solid 2", "?impl=solid&start"],
 ]
 
 const median = (xs: Array<number>) =>

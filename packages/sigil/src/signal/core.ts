@@ -388,7 +388,11 @@ export const inject = <A>(key: InjectionKey<A>): A => {
       return owner.provided.get(key.id) as A
     owner = owner.parent
   }
-  if (key.defaultValue === undefined)
-    throw new Error(`No value for ${key.id.description}`)
+  if (key.defaultValue === undefined) {
+    const name = key.id.description
+    throw new Error(
+      `inject(${name}): nothing provided it above this owner. Call provide(${name}, value) in a parent, or give it a default: injectionKey("${name}", value)`,
+    )
+  }
   return key.defaultValue
 }

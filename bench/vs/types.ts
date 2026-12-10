@@ -1,15 +1,25 @@
 /**
- * Type safety probes, sigil vs effect/ui. Every line a compiler catches
+ * Type safety probes for sigil, effect/ui and TanStack Router + React (Solid's
+ * are in types.solid.tsx, which needs Solid's JSX). Every line a compiler catches
  * carries `@ts-expect-error`; a line without it compiles, so that framework
  * does not catch the mistake. `tsc --noEmit` passing is the proof, both ways:
  * a mistake caught without the comment fails, and an unused comment fails.
  * Nothing here runs.
  */
+import {
+  createRootRouteWithContext,
+  createRouter,
+  linkOptions,
+} from "@tanstack/react-router"
 import { Context, Effect, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { BrowserHost, Html } from "effect/ui/html"
+import { createContext, createElement, useContext } from "react"
 import { h, render, renderUnsafe } from "sigil/dom"
+import { Link } from "sigil/router"
 import { useService } from "sigil/signal"
+import { AppRoute } from "./router.effectui.ts"
+import { itemRoute } from "./router.sigil.ts"
 
 declare const eh: Html.H<"Clicked">
 declare const el: HTMLElement
@@ -20,6 +30,7 @@ export const probes = () => {
   h.ul(h.div("x"))
   eh.ul(eh.div("x")) // effect/ui: compiles
   eh.ul.children(eh.div("x")) // effect/ui: compiles
+  createElement("ul", null, createElement("div", null, "x")) // React: compiles
 
   // 2. Text inside an `input`.
   // @ts-expect-error sigil: `input` has no children
@@ -28,6 +39,7 @@ export const probes = () => {
   eh.input("x")
   // @ts-expect-error effect/ui: a void element has no `children`
   eh.input.children("x")
+  createElement("input", null, "x") // React: compiles, throws when rendered
 
   // 3. A wrong event payload.
   // @ts-expect-error sigil: a click is a PointerEvent, it has no `key`
@@ -92,3 +104,54 @@ const launched = Layer.launch(BrowserHost.mount(Count, {}, el))
 export const mountEffectUi = () =>
   // @ts-expect-error effect/ui: the mount still requires `LoadCount`
   Effect.runFork(launched)
+
+// 6. Routes: the item route of the two-route apps (router.*.ts) is
+// `/items/:id` with a number `id` and a string `tab` search param.
+export const routeProbes = () => {
+  // A missing route param.
+  // @ts-expect-error sigil: `params` is required (fixed 2026-12-10; it used to compile)
+  Link({ to: itemRoute, children: "x" })
+  // @ts-expect-error sigil: `route.href` does require `params`
+  itemRoute.href()
+  // @ts-expect-error effect/ui: `params` is required
+  AppRoute.Item.href()
+  // @ts-expect-error TanStack: `params` is required
+  linkOptions({ to: "/items/$id" })
+
+  // A param of the wrong type.
+  // @ts-expect-error sigil: `id` is a number
+  Link({ to: itemRoute, params: { id: "x" }, children: "x" })
+  // @ts-expect-error effect/ui: `id` is a number
+  AppRoute.Item.href({ params: { id: "x" } })
+  // @ts-expect-error TanStack: `id` is a number (from `params.parse`)
+  linkOptions({ to: "/items/$id", params: { id: "x" } })
+
+  // A search param of the wrong type.
+  // @ts-expect-error sigil: `tab` is a string
+  Link({ to: itemRoute, params: { id: 1 }, search: { tab: 1 }, children: "x" })
+  // @ts-expect-error effect/ui: `tab` is a string
+  AppRoute.Item.href({ params: { id: 1 }, search: { tab: 1 } })
+  // @ts-expect-error TanStack: `tab` is a string (from `validateSearch`)
+  linkOptions({ to: "/items/$id", params: { id: 1 }, search: { tab: 1 } })
+
+  // A route that does not exist.
+  // @ts-expect-error TanStack: no route `/nope`
+  linkOptions({ to: "/nope" })
+  // @ts-expect-error effect/ui: no route `Nope`
+  AppRoute.Nope.href()
+  // sigil: `to` takes a route object, so a missing route is a missing name.
+}
+
+// 7. A dependency the app never provides, in React. TanStack's router context
+// is typed: a router built without it does not compile. React context has a
+// default value, so a missing Provider compiles and reads the default.
+const NotesContext = createContext<{ readonly count: number }>({ count: 0 })
+export const reactProbes = () => {
+  const rootWithContext = createRootRouteWithContext<{
+    readonly notes: { readonly count: number }
+  }>()()
+  // @ts-expect-error TanStack: `context.notes` is required
+  createRouter({ routeTree: rootWithContext })
+  const Count = () => createElement("p", null, useContext(NotesContext).count)
+  return createElement(Count) // React: compiles, renders the default
+}

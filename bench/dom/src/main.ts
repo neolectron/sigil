@@ -8,6 +8,7 @@ const implementations: Record<
   vanilla: () => import("./vanilla.ts").then((m) => m.vanilla),
   sigil: () => import("./sigil.ts").then((m) => m.sigil),
   react: () => import("./react.ts").then((m) => m.react),
+  solid: () => import("./solid.solid.tsx").then((m) => m.solid),
   effectui: () => import("./effectui.ts").then((m) => m.effectui),
 }
 const params = new URLSearchParams(location.search)

@@ -1,0 +1,807 @@
+{
+  "hmr": {
+    "sigil": {
+      "stack": "sigil",
+      "updateMs": 180,
+      "reloaded": true,
+      "counterBefore": "clicked 3",
+      "counterAfter": "clicked 0",
+      "stateKept": false,
+      "errors": []
+    },
+    "effect-ui": {
+      "stack": "effect-ui",
+      "updateMs": 215,
+      "reloaded": true,
+      "counterBefore": "clicked 3",
+      "counterAfter": "clicked 0",
+      "stateKept": false,
+      "errors": []
+    },
+    "react": {
+      "stack": "react",
+      "updateMs": 154,
+      "reloaded": true,
+      "counterBefore": "clicked 3",
+      "counterAfter": "clicked 0",
+      "stateKept": false,
+      "errors": []
+    },
+    "solid": {
+      "stack": "solid",
+      "updateMs": 73,
+      "reloaded": false,
+      "counterBefore": "clicked 3",
+      "counterAfter": "clicked 0",
+      "stateKept": false,
+      "errors": []
+    }
+  },
+  "measuredAt": "2026-12-10",
+  "environment": {
+    "node": "v26.13.1",
+    "platform": "linux x64",
+    "cpu": "AMD Ryzen 5 3600 6-Core Processor"
+  },
+  "stacks": {
+    "sigil": "sigil (this repo)",
+    "effect-ui": "effect/ui 4.2.0",
+    "react": "TanStack Router 1.171 + React 19",
+    "solid": "Solid 2.0 + @solidjs/router 2.0"
+  },
+  "agentDocs": {
+    "sigil": {
+      "files": 1,
+      "bytes": 9439,
+      "tokens": 2360,
+      "agentFile": true,
+      "list": [
+        "sigil/AGENTS.md"
+      ]
+    },
+    "effect-ui": {
+      "files": 107,
+      "bytes": 325046,
+      "tokens": 81262,
+      "agentFile": true,
+      "list": [
+        "effect/AGENTS.md",
+        "effect/ai-docs/src/90_ui/index.md",
+        "effect/ai-docs/src/90_ui/fixtures/App.ts",
+        "effect/ai-docs/src/90_ui/fixtures/routes.ts",
+        "effect/ai-docs/src/90_ui/fixtures/server/NotesApi.ts",
+        "effect/ai-docs/src/90_ui/fixtures/queries/GetNote.ts",
+        "effect/ai-docs/src/90_ui/fixtures/queries/ListNotes.ts",
+        "effect/ai-docs/src/90_ui/fixtures/queries/SearchNotes.ts",
+        "effect/ai-docs/src/90_ui/fixtures/pages/NotesIndex.ts",
+        "effect/ai-docs/src/90_ui/fixtures/pages/search/SearchPage.ts",
+        "effect/ai-docs/src/90_ui/fixtures/pages/notes/NotePage.ts",
+        "effect/ai-docs/src/90_ui/fixtures/notes/services/Notes.ts",
+        "effect/ai-docs/src/90_ui/fixtures/notes/components/ActivityLog.ts",
+        "effect/ai-docs/src/90_ui/fixtures/notes/components/NoteActivity.ts",
+        "effect/ai-docs/src/90_ui/fixtures/notes/components/NoteEditor.ts",
+        "effect/ai-docs/src/90_ui/fixtures/notes/components/NoteLinkPicker.ts",
+        "effect/ai-docs/src/90_ui/fixtures/kit/Collapsible.ts",
+        "effect/ai-docs/src/90_ui/fixtures/kit/Listbox.ts",
+        "effect/ai-docs/src/90_ui/fixtures/guides/getting-started.md",
+        "effect/ai-docs/src/90_ui/fixtures/domain/Note.ts",
+        "effect/ai-docs/src/90_ui/12_hosts/LLMS.md",
+        "effect/ai-docs/src/90_ui/12_hosts/index.md",
+        "effect/ai-docs/src/90_ui/12_hosts/10_sharing-logic.ts",
+        "effect/ai-docs/src/90_ui/11_kit/LLMS.md",
+        "effect/ai-docs/src/90_ui/11_kit/index.md",
+        "effect/ai-docs/src/90_ui/11_kit/10_dialog-form.ts",
+        "effect/ai-docs/src/90_ui/11_kit/20_styled-wrappers.ts",
+        "effect/ai-docs/src/90_ui/11_kit/30_toasts.ts",
+        "effect/ai-docs/src/90_ui/10_testing/LLMS.md",
+        "effect/ai-docs/src/90_ui/10_testing/index.md",
+        "effect/ai-docs/src/90_ui/10_testing/10_story.ts",
+        "effect/ai-docs/src/90_ui/10_testing/20_story-explore.ts",
+        "effect/ai-docs/src/90_ui/10_testing/30_scene.ts",
+        "effect/ai-docs/src/90_ui/10_testing/40_scene-parent.ts",
+        "effect/ai-docs/src/90_ui/10_testing/50_command.ts",
+        "effect/ai-docs/src/90_ui/10_testing/60_play.ts",
+        "effect/ai-docs/src/90_ui/10_testing/70_headless.ts",
+        "effect/ai-docs/src/90_ui/10_testing/80_case.ts",
+        "effect/ai-docs/src/90_ui/10_testing/90_app.ts",
+        "effect/ai-docs/src/90_ui/10_testing/95_timeline.ts",
+        "effect/ai-docs/src/90_ui/10_testing/fixtures/NotesHttpFake.ts",
+        "effect/ai-docs/src/90_ui/09_server/LLMS.md",
+        "effect/ai-docs/src/90_ui/09_server/index.md",
+        "effect/ai-docs/src/90_ui/09_server/10_server-rendering.ts",
+        "effect/ai-docs/src/90_ui/09_server/20_hydration.ts",
+        "effect/ai-docs/src/90_ui/09_server/30_markdown.ts",
+        "effect/ai-docs/src/90_ui/09_server/fixtures/guides.ts",
+        "effect/ai-docs/src/90_ui/09_server/fixtures/vite.config.ts",
+        "effect/ai-docs/src/90_ui/08_routing/LLMS.md",
+        "effect/ai-docs/src/90_ui/08_routing/index.md",
+        "effect/ai-docs/src/90_ui/08_routing/10_routing.ts",
+        "effect/ai-docs/src/90_ui/08_routing/20_view-transitions.ts",
+        "effect/ai-docs/src/90_ui/07_browser/LLMS.md",
+        "effect/ai-docs/src/90_ui/07_browser/index.md",
+        "effect/ai-docs/src/90_ui/07_browser/10_mounts.ts",
+        "effect/ai-docs/src/90_ui/07_browser/20_document-events.ts",
+        "effect/ai-docs/src/90_ui/07_browser/30_canvas.ts",
+        "effect/ai-docs/src/90_ui/07_browser/40_svg.ts",
+        "effect/ai-docs/src/90_ui/07_browser/50_custom-elements.ts",
+        "effect/ai-docs/src/90_ui/07_browser/60_publishing-web-components.ts",
+        "effect/ai-docs/src/90_ui/06_forms/LLMS.md",
+        "effect/ai-docs/src/90_ui/06_forms/index.md",
+        "effect/ai-docs/src/90_ui/06_forms/10_validation.ts",
+        "effect/ai-docs/src/90_ui/06_forms/20_async-check.ts",
+        "effect/ai-docs/src/90_ui/06_forms/30_secret-fields.ts",
+        "effect/ai-docs/src/90_ui/06_forms/40_choosing-files.ts",
+        "effect/ai-docs/src/90_ui/06_forms/50_downloading-files.ts",
+        "effect/ai-docs/src/90_ui/06_forms/fixtures/Accounts.ts",
+        "effect/ai-docs/src/90_ui/06_forms/fixtures/Profiles.ts",
+        "effect/ai-docs/src/90_ui/05_state/LLMS.md",
+        "effect/ai-docs/src/90_ui/05_state/index.md",
+        "effect/ai-docs/src/90_ui/05_state/10_who-owns-the-state.ts",
+        "effect/ai-docs/src/90_ui/05_state/20_resetting-a-draft.ts",
+        "effect/ai-docs/src/90_ui/05_state/30_popups-and-modals.ts",
+        "effect/ai-docs/src/90_ui/05_state/40_shared-state.ts",
+        "effect/ai-docs/src/90_ui/05_state/50_nested-owners-and-reports.ts",
+        "effect/ai-docs/src/90_ui/05_state/60_sharing-atoms.ts",
+        "effect/ai-docs/src/90_ui/05_state/70_history-restore.ts",
+        "effect/ai-docs/src/90_ui/04_data/LLMS.md",
+        "effect/ai-docs/src/90_ui/04_data/index.md",
+        "effect/ai-docs/src/90_ui/04_data/10_component-queries.ts",
+        "effect/ai-docs/src/90_ui/04_data/20_stream-queries.ts",
+        "effect/ai-docs/src/90_ui/04_data/30_stream-writes.ts",
+        "effect/ai-docs/src/90_ui/04_data/40_preview-from-list.ts",
+        "effect/ai-docs/src/90_ui/04_data/fixtures/NoteSync.ts",
+        "effect/ai-docs/src/90_ui/03_headless/LLMS.md",
+        "effect/ai-docs/src/90_ui/03_headless/index.md",
+        "effect/ai-docs/src/90_ui/03_headless/10_drawing-a-headless-component.ts",
+        "effect/ai-docs/src/90_ui/03_headless/20_composing-headless-components.ts",
+        "effect/ai-docs/src/90_ui/02_composition/LLMS.md",
+        "effect/ai-docs/src/90_ui/02_composition/index.md",
+        "effect/ai-docs/src/90_ui/02_composition/10_children.ts",
+        "effect/ai-docs/src/90_ui/02_composition/20_providing-layers.ts",
+        "effect/ai-docs/src/90_ui/02_composition/30_feature-services.ts",
+        "effect/ai-docs/src/90_ui/02_composition/40_slots.ts",
+        "effect/ai-docs/src/90_ui/02_composition/50_bound-children.ts",
+        "effect/ai-docs/src/90_ui/02_composition/60_code-splitting.ts",
+        "effect/ai-docs/src/90_ui/02_composition/70_project-structure.ts",
+        "effect/ai-docs/src/90_ui/01_basics/LLMS.md",
+        "effect/ai-docs/src/90_ui/01_basics/index.md",
+        "effect/ai-docs/src/90_ui/01_basics/01_component.ts",
+        "effect/ai-docs/src/90_ui/01_basics/10_entry-module.ts",
+        "effect/ai-docs/src/90_ui/01_basics/20_naming.ts",
+        "effect/ai-docs/src/90_ui/01_basics/30_updating-the-model.ts",
+        "effect/ai-docs/src/90_ui/01_basics/40_command-results.ts",
+        "effect/ai-docs/src/90_ui/01_basics/50_tracing-a-workflow.ts",
+        "effect/ai-docs/src/90_ui/01_basics/60_view-functions.ts"
+      ]
+    },
+    "react": {
+      "files": 16,
+      "bytes": 165999,
+      "tokens": 41500,
+      "agentFile": true,
+      "list": [
+        "react/README.md",
+        "@tanstack/react-router/README.md",
+        "@tanstack/react-router/skills/react-router/SKILL.md",
+        "@tanstack/react-router/skills/lifecycle/migrate-from-react-router/SKILL.md",
+        "@tanstack/react-router/skills/compositions/router-query/SKILL.md",
+        "@tanstack/router-core/skills/router-core/SKILL.md",
+        "@tanstack/router-core/skills/router-core/type-safety/SKILL.md",
+        "@tanstack/router-core/skills/router-core/ssr/SKILL.md",
+        "@tanstack/router-core/skills/router-core/search-params/SKILL.md",
+        "@tanstack/router-core/skills/router-core/search-params/references/validation-patterns.md",
+        "@tanstack/router-core/skills/router-core/path-params/SKILL.md",
+        "@tanstack/router-core/skills/router-core/not-found-and-errors/SKILL.md",
+        "@tanstack/router-core/skills/router-core/navigation/SKILL.md",
+        "@tanstack/router-core/skills/router-core/data-loading/SKILL.md",
+        "@tanstack/router-core/skills/router-core/code-splitting/SKILL.md",
+        "@tanstack/router-core/skills/router-core/auth-and-guards/SKILL.md"
+      ]
+    },
+    "solid": {
+      "files": 8,
+      "bytes": 219701,
+      "tokens": 54925,
+      "agentFile": true,
+      "list": [
+        "solid-js/README.md",
+        "solid-js/CHEATSHEET.md",
+        "solid-js/skills/solid-2.0-cheatsheet/SKILL.md",
+        "solid-js/skills/solid-2.0/SKILL.md",
+        "solid-js/skills/reactivity-diagnostics/SKILL.md",
+        "@solidjs/web/README.md",
+        "@solidjs/web/skills/server-components/SKILL.md",
+        "@solidjs/router/README.md"
+      ]
+    }
+  },
+  "apiSurface": {
+    "sigil": {
+      "perPackage": {
+        "sigil/signal": {
+          "names": 20,
+          "members": 20
+        },
+        "sigil/dom": {
+          "names": 14,
+          "members": 14
+        },
+        "sigil/router": {
+          "names": 11,
+          "members": 22
+        },
+        "sigil/machine": {
+          "names": 4,
+          "members": 4
+        },
+        "@sigil/kit": {
+          "names": 2,
+          "members": 15
+        }
+      },
+      "names": 51,
+      "members": 75
+    },
+    "effect-ui": {
+      "perPackage": {
+        "effect/ui": {
+          "names": 19,
+          "members": 241
+        },
+        "effect/ui/html": {
+          "names": 15,
+          "members": 132
+        },
+        "effect/ui/kit": {
+          "names": 222,
+          "members": 268
+        }
+      },
+      "names": 256,
+      "members": 641
+    },
+    "react": {
+      "perPackage": {
+        "react": {
+          "names": 47,
+          "members": 47
+        },
+        "react-dom/client": {
+          "names": 4,
+          "members": 4
+        },
+        "@tanstack/react-router": {
+          "names": 98,
+          "members": 98
+        }
+      },
+      "names": 149,
+      "members": 149
+    },
+    "solid": {
+      "perPackage": {
+        "solid-js": {
+          "names": 120,
+          "members": 120
+        },
+        "@solidjs/web": {
+          "names": 132,
+          "members": 132
+        },
+        "@solidjs/router": {
+          "names": 36,
+          "members": 36
+        }
+      },
+      "names": 288,
+      "members": 288
+    }
+  },
+  "app": {
+    "sigil": {
+      "files": 4,
+      "lines": 67,
+      "tokens": 557,
+      "imported": 14,
+      "names": [
+        "@sigil/kit:Dialog",
+        "effect:Effect",
+        "effect:Layer",
+        "effect:Schema",
+        "sigil/dom:render",
+        "sigil/machine:useMachine",
+        "sigil/router:History",
+        "sigil/router:Link",
+        "sigil/router:Outlet",
+        "sigil/router:Route",
+        "sigil/router:Router",
+        "sigil/router:RouterView",
+        "sigil/router:useMatch",
+        "sigil/signal:signal"
+      ]
+    },
+    "effect-ui": {
+      "files": 5,
+      "lines": 134,
+      "tokens": 1079,
+      "imported": 14,
+      "names": [
+        "effect/reactivity:AsyncResult",
+        "effect/ui/html:BrowserHost",
+        "effect/ui/html:BrowserRouter",
+        "effect/ui/html:Html",
+        "effect/ui/kit:Dialog",
+        "effect/ui/kit:DialogDismissReason",
+        "effect/ui:Component",
+        "effect/ui:Query",
+        "effect/ui:Route",
+        "effect/ui:Router",
+        "effect/ui:UiSchema",
+        "effect:Effect",
+        "effect:Layer",
+        "effect:Schema"
+      ]
+    },
+    "react": {
+      "files": 4,
+      "lines": 70,
+      "tokens": 461,
+      "imported": 10,
+      "names": [
+        "@tanstack/react-router:Link",
+        "@tanstack/react-router:Outlet",
+        "@tanstack/react-router:RouterProvider",
+        "@tanstack/react-router:createRootRoute",
+        "@tanstack/react-router:createRoute",
+        "@tanstack/react-router:createRouter",
+        "@tanstack/react-router:getRouteApi",
+        "react-dom/client:createRoot",
+        "react:useRef",
+        "react:useState"
+      ]
+    },
+    "solid": {
+      "files": 4,
+      "lines": 54,
+      "tokens": 433,
+      "imported": 7,
+      "names": [
+        "@solidjs/router:createRouter",
+        "@solidjs/router:defineRoute",
+        "@solidjs/router:useParams",
+        "@solidjs/web:render",
+        "solid-js:Loading",
+        "solid-js:createMemo",
+        "solid-js:createSignal"
+      ]
+    }
+  },
+  "typecheck": {
+    "sigil": {
+      "ms": 392,
+      "runs": [
+        349,
+        360,
+        383,
+        392,
+        397,
+        429,
+        446
+      ]
+    },
+    "effect-ui": {
+      "ms": 414,
+      "runs": [
+        364,
+        382,
+        398,
+        414,
+        415,
+        423,
+        426
+      ]
+    },
+    "react": {
+      "ms": 226,
+      "runs": [
+        211,
+        217,
+        218,
+        226,
+        226,
+        253,
+        262
+      ]
+    },
+    "solid": {
+      "ms": 206,
+      "runs": [
+        190,
+        192,
+        198,
+        206,
+        207,
+        207,
+        228
+      ]
+    }
+  },
+  "errors": {
+    "sigil": [
+      {
+        "mistake": "link-target",
+        "label": "Typo in a link's target route",
+        "detection": "type error",
+        "message": "TS2552: Cannot find name 'notRoute'. Did you mean 'noteRoute'?",
+        "length": 62,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "data-field",
+        "label": "Typo in a loader data field",
+        "detection": "type error",
+        "message": "TS2551: Property 'titel' does not exist on type '{ id: number; title: string; }'. Did you mean 'title'?",
+        "length": 103,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "invalid-child",
+        "label": "Invalid child (div in ul)",
+        "detection": "type error",
+        "message": "TS2769: No overload matches this call.\n  The last overload gave the following error.\n    Argument of type 'View<\"div\">' is not assignable to parameter of type 'Only<\"li\">'.\n      Type 'View<\"div\">' is not assignable to type 'View<\"li\">'.\n        Type '\"div\"' is not assignable to type '\"li\"'.",
+        "length": 292,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "missing-service",
+        "label": "Service / context not provided",
+        "detection": "runtime error",
+        "message": "useService(dx/Notes): no such service. Provide its Layer to the Effect that calls render/mount, or pass it in Router.make({ services })",
+        "length": 135,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "outside-route",
+        "label": "Route data read outside its route",
+        "detection": "logged error",
+        "message": "sigil navigation failed Error: useMatch(/notes/:id): that route is not matched at \"/\". Call useMatch(route) only in the component of that route or of a route below it; elsewhere read useRouter().matches(), or pass the data down as a prop",
+        "length": 237,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": "on screen: \"\""
+      },
+      {
+        "mistake": "non-reactive",
+        "label": "Reactive value read once",
+        "detection": "silent",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": ""
+      }
+    ],
+    "effect-ui": [
+      {
+        "mistake": "link-target",
+        "label": "Typo in a link's target route",
+        "detection": "type error",
+        "message": "TS2551: Property 'Notes' does not exist on type 'Union<{ readonly Index: Route<\"/\", {}, {}>; readonly Note: Route<\"/notes/:id\", { id: NumberFromString; }, {}>; readonly NotFound: Route<\"/*\", {}, {}>; }>'. Did you mean 'Note'?",
+        "length": 225,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "data-field",
+        "label": "Typo in a loader data field",
+        "detection": "type error",
+        "message": "TS2551: Property 'titel' does not exist on type '{ readonly id: number; readonly title: string; }'. Did you mean 'title'?",
+        "length": 121,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "invalid-child",
+        "label": "Invalid child (div in ul)",
+        "detection": "not caught",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "missing-service",
+        "label": "Service / context not provided",
+        "detection": "type error",
+        "message": "TS2345: Argument of type '<A, E>(effect: Effect<A, E, never>, options?: RunOptions | undefined) => Fiber<A, E>' is not assignable to parameter of type '(_: Effect<never, never, GetNote>) => Fiber<never, never>'.\n  Types of parameters 'effect' and '_' are incompatible.\n    Type 'Effect<never, never, GetNote>' is not assignable to type 'Effect<never, never, never>' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.\n      Type 'GetNote' is not assignable to type 'never'.",
+        "length": 531,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "outside-route",
+        "label": "Route data read outside its route",
+        "detection": "prevented",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": "prevented by design: a page gets its route as props"
+      },
+      {
+        "mistake": "non-reactive",
+        "label": "Reactive value read once",
+        "detection": "prevented",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": "prevented by design: view re-runs with the new Model"
+      }
+    ],
+    "react": [
+      {
+        "mistake": "link-target",
+        "label": "Typo in a link's target route",
+        "detection": "type error",
+        "message": "TS2820: Type '\"/note/$id\"' is not assignable to type '\".\" | \"..\" | \"/\" | \"/notes/$id\"'. Did you mean '\"/notes/$id\"'?",
+        "length": 116,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "data-field",
+        "label": "Typo in a loader data field",
+        "detection": "type error",
+        "message": "TS2551: Property 'titel' does not exist on type '{ id: number; title: string; }'. Did you mean 'title'?",
+        "length": 103,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "invalid-child",
+        "label": "Invalid child (div in ul)",
+        "detection": "silent",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "missing-service",
+        "label": "Service / context not provided",
+        "detection": "silent",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": "on screen: \"\""
+      },
+      {
+        "mistake": "outside-route",
+        "label": "Route data read outside its route",
+        "detection": "runtime error",
+        "message": "Warning: Invariant failed: Could not find an active match from \"/notes/$id\"",
+        "length": 75,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": "on screen: \"Something went wrong!Hide ErrorInvariant failed: Could not find an active match \""
+      },
+      {
+        "mistake": "non-reactive",
+        "label": "Reactive value read once",
+        "detection": "prevented",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": "prevented by design: the component re-renders and reads again"
+      }
+    ],
+    "solid": [
+      {
+        "mistake": "link-target",
+        "label": "Typo in a link's target route",
+        "detection": "type error",
+        "message": "TS2551: Property 'note' does not exist on type 'PathEnd<DefaultSearchTypes, {}> & PathEnd<DefaultSearchTypes, {}> & { notes: ParamCall<[string | number]> & { ...; } & ((args_0: string | number, args_1: SetSearchParams, args_2?: string | undefined) => string) & TypedPath<...>; }'. Did you mean 'notes'?",
+        "length": 302,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "data-field",
+        "label": "Typo in a loader data field",
+        "detection": "type error",
+        "message": "TS2551: Property 'titel' does not exist on type '{ id: number; title: string; }'. Did you mean 'title'?",
+        "length": 103,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "invalid-child",
+        "label": "Invalid child (div in ul)",
+        "detection": "silent",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": ""
+      },
+      {
+        "mistake": "missing-service",
+        "label": "Service / context not provided",
+        "detection": "runtime error",
+        "message": "Context has no provider above this read and no default value. Mount a provider above this read, or create the context with a default; for an optional context, use `null` as the empty default (`createContext<T | null>(null)`), not `undefined`.",
+        "length": 242,
+        "namesFix": true,
+        "linksDocs": false,
+        "note": "on screen: \"unset\""
+      },
+      {
+        "mistake": "outside-route",
+        "label": "Route data read outside its route",
+        "detection": "silent",
+        "message": "",
+        "length": 0,
+        "namesFix": false,
+        "linksDocs": false,
+        "note": "on screen: \"undefined\""
+      },
+      {
+        "mistake": "non-reactive",
+        "label": "Reactive value read once",
+        "detection": "dev warning",
+        "message": "[STRICT_READ_UNTRACKED] Reactive value read directly in <Counter> will not update. Move it into a tracking scope (JSX, a memo, or an effect's compute function).\n  in <Counter>\n[STRICT_READ_UNTRACKED] what it means and how to fix it: https://docs.solidjs.com/reference/solid-js/diagnostics/strict-read-untracked\n[STRICT_READ_UNTRACKED] agent repair guide: node_modules/solid-js/skills/reactivity-diagnostics/SKILL.md#strict_read_untracked — https://github.com/solidjs/solid/blob/next/packages/solid/skills/reactivity-diagnostics/SKILL.md#strict_read_untracked",
+        "length": 558,
+        "namesFix": true,
+        "linksDocs": true,
+        "note": ""
+      }
+    ]
+  },
+  "errorsBefore": [
+    {
+      "mistake": "link-target",
+      "label": "Typo in a link's target route",
+      "detection": "type error",
+      "message": "TS2552: Cannot find name 'notRoute'. Did you mean 'noteRoute'?",
+      "length": 62,
+      "namesFix": true,
+      "linksDocs": false,
+      "note": ""
+    },
+    {
+      "mistake": "data-field",
+      "label": "Typo in a loader data field",
+      "detection": "type error",
+      "message": "TS2551: Property 'titel' does not exist on type '{ id: number; title: string; }'. Did you mean 'title'?",
+      "length": 103,
+      "namesFix": true,
+      "linksDocs": false,
+      "note": ""
+    },
+    {
+      "mistake": "invalid-child",
+      "label": "Invalid child (div in ul)",
+      "detection": "type error",
+      "message": "TS2769: No overload matches this call.\n  The last overload gave the following error.\n    Argument of type 'View<\"div\">' is not assignable to parameter of type 'Only<\"li\">'.\n      Type 'View<\"div\">' is not assignable to type 'View<\"li\">'.\n        Type '\"div\"' is not assignable to type '\"li\"'.",
+      "length": 292,
+      "namesFix": true,
+      "linksDocs": false,
+      "note": ""
+    },
+    {
+      "mistake": "missing-service",
+      "label": "Service / context not provided",
+      "detection": "runtime error",
+      "message": "Service not found: dx/Notes",
+      "length": 27,
+      "namesFix": false,
+      "linksDocs": false,
+      "note": ""
+    },
+    {
+      "mistake": "outside-route",
+      "label": "Route data read outside its route",
+      "detection": "logged error",
+      "message": "sigil navigation failed Error: useMatch: /notes/:id is not in the current branch",
+      "length": 80,
+      "namesFix": false,
+      "linksDocs": false,
+      "note": "on screen: \"\""
+    },
+    {
+      "mistake": "non-reactive",
+      "label": "Reactive value read once",
+      "detection": "silent",
+      "message": "",
+      "length": 0,
+      "namesFix": false,
+      "linksDocs": false,
+      "note": ""
+    }
+  ],
+  "facts": {
+    "scaffold": {
+      "sigil": {
+        "measured": false,
+        "value": "none; copy examples/notes (~8 files)",
+        "steps": 6
+      },
+      "effect-ui": {
+        "measured": false,
+        "value": "none documented; copy the guide fixtures",
+        "steps": 6
+      },
+      "react": {
+        "measured": false,
+        "value": "upstream CLI (create-tsrouter-app); not in the shipped docs",
+        "steps": 3
+      },
+      "solid": {
+        "measured": false,
+        "value": "upstream CLI (npm create solid); not in the shipped docs",
+        "steps": 3
+      }
+    },
+    "devtools": {
+      "sigil": {
+        "measured": false,
+        "value": "none"
+      },
+      "effect-ui": {
+        "measured": false,
+        "value": "@effect/ui-devtools: in-page inspector + MCP server over the message log (separate package)"
+      },
+      "react": {
+        "measured": false,
+        "value": "React DevTools; @tanstack/react-router-devtools (separate package)"
+      },
+      "solid": {
+        "measured": false,
+        "value": "Solid devtools hook in the Vite plugin; coded dev diagnostics with doc links"
+      }
+    },
+    "testability": {
+      "sigil": {
+        "measured": false,
+        "value": "signals, simulate() for machines and router with History.memory run without a DOM host (tree host); loaders are Effects, so TestClock works"
+      },
+      "effect-ui": {
+        "measured": false,
+        "value": "Story drives update() with no runtime or DOM; Scene/Play on TestHost; TestClock in Plays"
+      },
+      "react": {
+        "measured": false,
+        "value": "router.load() with memory history needs no DOM; components need a DOM (Testing Library not bundled); no TestClock"
+      },
+      "solid": {
+        "measured": false,
+        "value": "createRoot runs signals without a DOM; components need a DOM; no TestClock"
+      }
+    },
+    "hmrNotes": {
+      "sigil": "no HMR handler: every component edit reloads the page",
+      "effect-ui": "no HMR handler in effect/ui: full reload",
+      "react": "full reload here because @vitejs/plugin-react (Fast Refresh) is not installed; with it, state is kept (not measured)",
+      "solid": "hot swap without reload; the component's local signals restart. With `paths` imported from the router module (an import cycle) it fell back to a full reload"
+    }
+  }
+}

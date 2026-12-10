@@ -1,7 +1,7 @@
 /**
  * Runs the js-framework-benchmark operations in headless Chrome for each
  * implementation in bench/dom and prints the median script + layout time.
- * Usage: node bench/run.ts [--impls=vanilla,sigil,effectui,react] [--runs=12] [--chrome=path]
+ * Usage: node bench/run.ts [--impls=vanilla,sigil,solid,effectui,react] [--runs=12] [--chrome=path]
  * An operation that returns a promise (effect/ui renders on a microtask) is
  * awaited inside the timed span; synchronous ones are not.
  * (needs `vite preview` of bench/dom on :4173: `pnpm bench:dom`).

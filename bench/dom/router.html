@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>two-route apps</title>
+    <script>
+      // For bench/vs/routing.ts: `router.html?fw=…` loads that stack's router
+      // app (bench/vs/router.*), which then starts at `/` like a real app.
+      window.fw = new URLSearchParams(location.search).get("fw") ?? "sigil"
+      history.replaceState(null, "", "/")
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/router.ts"></script>
+  </body>
+</html>

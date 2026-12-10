@@ -13,20 +13,27 @@
     "prepare": "effect-tsgo patch --typescript --no-oxlint",
     "bench:dom": "node bench/run.ts",
     "check:docs": "node scripts/check-docs.mjs",
+    "dx": "node scripts/dx/render.ts",
     "size": "node bench/size/measure.ts"
   },
   "devDependencies": {
     "@effect/tsgo": "0.70.0",
     "@effect/vitest": "4.2.0",
+    "@sigil/design": "workspace:*",
     "@sigil/effect-ui": "workspace:*",
     "@sigil/jsx": "workspace:*",
     "@sigil/kit": "workspace:*",
     "@sigil/react": "workspace:*",
     "@sigil/terminal": "workspace:*",
+    "@sigil/vite": "workspace:*",
+    "@solidjs/router": "2.0.1",
+    "@solidjs/web": "2.0.5",
+    "@tanstack/react-router": "1.171.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "effect": "4.2.0",
+    "effect-machine": "0.32.2",
     "happy-dom": "21.0.4",
     "oxlint": "1.93.0",
     "playwright-core": "1.57.0",
@@ -34,11 +41,10 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sigil": "workspace:*",
+    "solid-js": "2.0.5",
     "typescript": "7.0.2",
     "vite": "8.3.8",
-    "vitest": "5.1.0",
-    "@sigil/vite": "workspace:*",
-    "@sigil/design": "workspace:*",
-    "effect-machine": "0.32.2"
+    "vite-plugin-solid": "3.0.0-next.27",
+    "vitest": "5.1.0"
   }
 }

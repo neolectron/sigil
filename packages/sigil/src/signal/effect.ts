@@ -22,8 +22,14 @@ export const services = <R>(): Context.Context<R> =>
   (inject(ServicesKey) ?? Context.empty()) as Context.Context<R>
 
 /** A service from the owner's Context, for code that is not an Effect (a view, an event handler). */
-export const useService = <I, S>(key: Context.Key<I, S>): S =>
-  Context.get(services<I>(), key)
+export const useService = <I, S>(key: Context.Key<I, S>): S => {
+  const service = Context.getOption(services<I>(), key)
+  if (Option.isNone(service))
+    throw new Error(
+      `useService(${key.key}): no such service. Provide its Layer to the Effect that calls render/mount, or pass it in Router.make({ services })`,
+    )
+  return service.value
+}
 
 /**
  * Forks `effect` with the owner's services. The fiber is interrupted when the

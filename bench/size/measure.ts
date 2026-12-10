@@ -1,16 +1,24 @@
 /**
  * Builds each entry alone, minified and tree-shaken the way `@sigil/vite`
- * builds apps, and prints its size. Usage: node bench/size/measure.ts [--app] [entry...]
+ * builds apps, and prints its size (all chunks, lazy ones included).
+ * Usage: node bench/size/measure.ts [--app] [--plain] [entry...]
  * `--app` builds the entry as an application instead of a library: Vite then
- * minifies identifiers too, as it does for a real app.
+ * minifies identifiers too, as it does for a real app. `--plain` leaves
+ * `@sigil/vite` out (plain Vite), to check its tree-shaking settings do not
+ * favour one stack. `*.solid.tsx` entries also get vite-plugin-solid.
  */
 import { gzipSync } from "node:zlib"
 import { sigil } from "@sigil/vite"
+import solid from "vite-plugin-solid"
 import { build } from "vite"
+import { solidFiles } from "../dom/vite.config.ts"
 
 const dir = import.meta.dirname
 const app = process.argv.includes("--app")
-const args = process.argv.slice(2).filter((arg) => arg !== "--app")
+const plain = process.argv.includes("--plain")
+const args = process.argv
+  .slice(2)
+  .filter((arg) => arg !== "--app" && arg !== "--plain")
 const entries =
   args.length > 0
     ? args
@@ -19,11 +27,13 @@ const entries =
         "findmyway.ts",
         "httprouter.ts",
         "sigil-router.ts",
-        // The same apps in sigil and effect/ui (docs/vs-effect-ui.md).
-        "../vs/counter.sigil.ts",
-        "../vs/counter.effectui.ts",
-        "../vs/todo.sigil.ts",
-        "../vs/todo.effectui.ts",
+        // The same apps in four stacks (docs/comparison.md).
+        ...["counter", "todo", "router"].flatMap((name) => [
+          `../vs/${name}.sigil.ts`,
+          `../vs/${name}.effectui.ts`,
+          `../vs/${name}.react.ts`,
+          `../vs/${name}.solid.tsx`,
+        ]),
       ]
 
 const rows: Array<string> = []
@@ -32,7 +42,11 @@ for (const entry of entries) {
     root: dir,
     configFile: false,
     logLevel: "silent",
-    plugins: [sigil()],
+    plugins: [
+      ...(plain ? [] : [sigil()]),
+      ...(entry.endsWith(".solid.tsx") ? [solid({ include: solidFiles })] : []),
+    ],
+    resolve: { dedupe: ["react", "react-dom", "solid-js"] },
     build: {
       write: false,
       minify: true,
