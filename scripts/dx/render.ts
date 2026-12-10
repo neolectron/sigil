@@ -1,7 +1,7 @@
 /**
  * Writes docs/dx.html from scripts/dx/results.json: a self-contained page
  * (inline CSS, JS and SVG, no network, light and dark) with the score table,
- * filterable by audience, and charts of every measured number.
+ * and charts of every measured number.
  *
  * Usage: nix develop -c pnpm dx   (after scripts/dx/measure.ts and hmr.ts)
  */
@@ -88,7 +88,6 @@ const gradeNumbers = (
 
 interface Row {
   readonly aspect: string
-  readonly audience: "human" | "agent" | "both"
   readonly measured: boolean
   readonly cells: Record<Stack, { text: string; grade: Grade }>
   readonly how: string
@@ -96,7 +95,6 @@ interface Row {
 
 const numericRow = (
   aspect: string,
-  audience: Row["audience"],
   how: string,
   values: Record<Stack, number>,
   format: (n: number, s: Stack) => string,
@@ -105,7 +103,6 @@ const numericRow = (
   const grades = gradeNumbers(values, lowerIsBetter)
   return {
     aspect,
-    audience,
     how,
     measured: true,
     cells: Object.fromEntries(
@@ -125,7 +122,6 @@ const silent = (e: ErrorRow) =>
 const rows: ReadonlyArray<Row> = [
   {
     aspect: "Scaffold to first page",
-    audience: "human",
     how: "read from docs (not measured)",
     measured: false,
     cells: per((s) => ({
@@ -135,7 +131,6 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     aspect: "HMR: edit a component",
-    audience: "human",
     how: "hmr.ts: headless Chrome, edit NotePage text",
     measured: true,
     cells: per((s) => {
@@ -149,28 +144,18 @@ const rows: ReadonlyArray<Row> = [
   },
   numericRow(
     "Type-check the example app",
-    "both",
     "measure.ts: tsc 7, median of 7",
     per((s) => results.typecheck[s].ms),
     (n) => `${n} ms`,
   ),
   numericRow(
-    "Code for the same app",
-    "both",
-    "measure.ts: tokens in apps/*",
-    per((s) => results.app[s].tokens),
-    (n, s) => `${n} tokens, ${results.app[s].files} files`,
-  ),
-  numericRow(
     "Framework names to learn for it",
-    "both",
     "measure.ts: distinct imported names",
     per((s) => results.app[s].imported),
     (n) => `${n}`,
   ),
   numericRow(
     "Mistakes caught before runtime (of 6)",
-    "both",
     "probes/<stack>/*: a tsc error, or the API makes the mistake impossible",
     per((s) =>
       count(
@@ -183,14 +168,12 @@ const rows: ReadonlyArray<Row> = [
   ),
   numericRow(
     "Mistakes that fail silently (of 6)",
-    "both",
     "probes, tsc + vitest runtime probes",
     per((s) => count(s, silent)),
     (n) => `${n}`,
   ),
   numericRow(
     "Error messages that name the fix",
-    "agent",
     "share of messages matching a fix pattern",
     per(
       (s) =>
@@ -205,24 +188,13 @@ const rows: ReadonlyArray<Row> = [
     false,
   ),
   numericRow(
-    "Docs for agents in node_modules",
-    "agent",
-    "measure.ts: bytes / 4",
-    per((s) => results.agentDocs[s].tokens),
-    (n, s) =>
-      `${(n / 1000).toFixed(1)}k tokens, ${results.agentDocs[s].files} files`,
-    false,
-  ),
-  numericRow(
     "API surface (runtime exports)",
-    "agent",
     "measure.ts: exports, namespaces expanded",
     per((s) => results.apiSurface[s].members),
     (n) => `${n}`,
   ),
   {
     aspect: "Devtools / inspection",
-    audience: "both",
     how: "read from docs (not measured)",
     measured: false,
     cells: per((s) => ({
@@ -232,7 +204,6 @@ const rows: ReadonlyArray<Row> = [
   },
   {
     aspect: "Test logic without a DOM",
-    audience: "both",
     how: "read from docs (not measured)",
     measured: false,
     cells: per((s) => ({
@@ -299,26 +270,14 @@ const errorMatrix = `<table class="matrix"><thead><tr><th>Mistake</th>${stacks
   )
   .join("")}</tbody></table>`
 
-const before = results.errorsBefore
-const beforeAfter =
-  before === undefined
-    ? ""
-    : `<table class="matrix"><thead><tr><th>sigil mistake</th><th>before</th><th>after</th></tr></thead><tbody>${results.errors.sigil
-        .filter((e, i) => e.message !== before[i]!.message)
-        .map((e) => {
-          const b = before.find((x) => x.mistake === e.mistake)!
-          return `<tr><th>${esc(e.label)}</th><td class="g-${b.namesFix ? "good" : "bad"}"><code>${esc(b.message)}</code></td><td class="g-${e.namesFix ? "good" : "bad"}"><code>${esc(e.message)}</code></td></tr>`
-        })
-        .join("")}</tbody></table>`
-
 const cell = (c: { text: string; grade: Grade }) =>
   `<td class="g-${c.grade}">${esc(c.text)}</td>`
-const scoreTable = `<table class="scores"><thead><tr><th>Aspect</th><th>For</th>${stacks
+const scoreTable = `<table class="scores"><thead><tr><th>Aspect</th>${stacks
   .map((s) => `<th>${esc(label[s])}</th>`)
   .join("")}</tr></thead><tbody>${rows
   .map(
     (r) =>
-      `<tr data-audience="${r.audience}"><th>${esc(r.aspect)}<small class="how">${esc(r.how)}</small></th><td class="aud">${r.audience}</td>${stacks
+      `<tr><th>${esc(r.aspect)}<small class="how">${esc(r.how)}</small></th>${stacks
         .map((s) => cell(r.cells[s]))
         .join("")}</tr>`,
   )
@@ -334,20 +293,9 @@ const tally = per((s) => {
 
 const charts = [
   barChart(
-    "Docs shipped for agents (tokens ≈ bytes / 4)",
-    "",
-    per((s) => results.agentDocs[s].tokens),
-    "sigil's is packages/sigil/AGENTS.md, added by this study.",
-  ),
-  barChart(
     "Runtime exports to learn",
     "",
     per((s) => results.apiSurface[s].members),
-  ),
-  barChart(
-    "Tokens for the same app",
-    "",
-    per((s) => results.app[s].tokens),
   ),
   barChart(
     "Type-check time of the app",
@@ -390,16 +338,12 @@ body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,
 main { max-width:1180px; margin:0 auto; padding:32px 20px 64px }
 h1 { font-size:26px; margin:0 0 4px } h2 { font-size:19px; margin:36px 0 10px }
 .lead, .note, small, .how { color:var(--muted) }
-.filters { display:flex; gap:8px; margin:16px 0 }
-.filters button { font:inherit; padding:6px 14px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--fg); cursor:pointer }
-.filters button[aria-pressed="true"] { background:var(--fg); color:var(--bg); border-color:var(--fg) }
 .scroll { overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:var(--panel) }
 table { border-collapse:collapse; width:100%; font-size:13.5px }
 th, td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top }
 thead th { position:sticky; top:0; background:var(--panel); font-size:12.5px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted) }
 tbody th { font-weight:600; min-width:190px } tbody tr:last-child > * { border-bottom:0 }
 .how { display:block; font-weight:400; font-size:12px }
-td.aud { color:var(--muted); font-size:12px }
 .g-good { background:var(--good); color:var(--good-fg) } .g-ok { background:var(--ok); color:var(--ok-fg) }
 .g-bad { background:var(--bad); color:var(--bad-fg) } .g-na { background:var(--na) }
 .matrix td b { display:block; font-weight:600 } .matrix td span { display:block; font-size:12px; opacity:.85 }
@@ -418,8 +362,8 @@ footer { margin-top:32px; color:var(--muted); font-size:13px }
 </head>
 <body>
 <main>
-<h1>Developer experience, for a human and for an agent</h1>
-<p class="lead">sigil, ${esc(results.stacks["effect-ui"])}, ${esc(results.stacks.react)} and ${esc(results.stacks.solid)}, on the same small app (a routed page with loader data, a counter and a dialog) and six common mistakes. Generated by <code>scripts/dx/render.ts</code> from <code>scripts/dx/results.json</code>, measured ${esc(results.measuredAt)} (${esc(results.environment.cpu)}, Node ${esc(results.environment.node)}). Prose and caveats: <code>docs/dx.md</code>.</p>
+<h1>Developer experience</h1>
+<p class="lead">Good DX means fast feedback anyone can read: errors that name the fix, behaviour that is observable and testable, so a change can be checked and iterated on quickly. sigil, ${esc(results.stacks["effect-ui"])}, ${esc(results.stacks.react)} and ${esc(results.stacks.solid)}, on the same small app (a routed page with loader data, a counter and a dialog) and six common mistakes. Generated by <code>scripts/dx/render.ts</code> from <code>scripts/dx/results.json</code>, measured ${esc(results.measuredAt)} (${esc(results.environment.cpu)}, Node ${esc(results.environment.node)}). Prose and caveats: <code>docs/dx.md</code>.</p>
 <div class="tally">${stacks
   .map(
     (s) =>
@@ -427,11 +371,6 @@ footer { margin-top:32px; color:var(--muted); font-size:13px }
   )
   .join("")}</div>
 <h2>Scores</h2>
-<div class="filters" role="group" aria-label="Audience">
-<button type="button" data-filter="all" aria-pressed="true">All</button>
-<button type="button" data-filter="human" aria-pressed="false">For a human</button>
-<button type="button" data-filter="agent" aria-pressed="false">For an agent</button>
-</div>
 <div class="scroll">${scoreTable}</div>
 <p class="note">Green: best or within 15% of it. Red: worst by 2× or more, or missing. Numbers are relative to the four stacks, not absolute.</p>
 <h2>Measured</h2>
@@ -439,19 +378,8 @@ footer { margin-top:32px; color:var(--muted); font-size:13px }
 <h2>Six mistakes: what the developer sees</h2>
 <div class="scroll">${errorMatrix}</div>
 <p class="note">Hover a cell for the full message. "prevented": the API makes the mistake impossible to write.</p>
-${beforeAfter === "" ? "" : `<h2>sigil error messages, before and after this study</h2><div class="scroll">${beforeAfter}</div>`}
 <footer>Rerun: <code>nix develop -c node scripts/dx/measure.ts</code>, the HMR commands in <code>scripts/dx/hmr.ts</code>, then <code>nix develop -c pnpm dx</code>.</footer>
 </main>
-<script>
-const buttons = document.querySelectorAll("[data-filter]")
-for (const button of buttons)
-  button.addEventListener("click", () => {
-    const filter = button.dataset.filter
-    for (const b of buttons) b.setAttribute("aria-pressed", String(b === button))
-    for (const row of document.querySelectorAll("tr[data-audience]"))
-      row.hidden = filter !== "all" && row.dataset.audience !== filter && row.dataset.audience !== "both"
-  })
-</script>
 </body>
 </html>
 `
