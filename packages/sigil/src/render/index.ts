@@ -8,7 +8,6 @@ export {
   type HostNode,
   isView,
   mount,
-  mountScoped,
   nodes,
   type Only,
   type Props,
@@ -18,3 +17,4 @@ export {
   type View,
   withHost,
 } from "./view.ts"
+export { mountScoped } from "./scoped.ts"

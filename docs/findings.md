@@ -3,6 +3,15 @@
 A running log of what building sigil taught us, about other products and about sigil itself. Newest first.
 Evidence lives in the linked code, tests and research files.
 
+## 2026-12-10 — performance pass
+
+See [performance.md](performance.md). In short: swap 39.7 → 4.4 ms (LIS moves), select 0.8 → 0.1 ms
+(`selector`), 4 000 fewer DOM nodes for 1k rows (no markers around text or single-element rows), heap
+6.1 → 5.3 MB (shared event listener), and a signals-only app is 3.0 kB gzip instead of 5.8 kB because it no
+longer pulls Effect in. sigil is now within ~15% of hand-written DOM and ahead of React 19 on time. A
+shared-prototype signal was tried and reverted: V8 made the graph 35% slower. Lesson: the first bundle
+attribution read a stale sourcemap; always clear `dist` before attributing.
+
 ## 2026-12-10 — renderers as a port, the builder, adapters
 
 ### About sigil

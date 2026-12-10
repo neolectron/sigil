@@ -1,11 +1,6 @@
 import type { Effect, Scope } from "effect"
-import {
-  type Child,
-  type Host,
-  type HostNode,
-  mount,
-  mountScoped,
-} from "../render/view.ts"
+import { mountScoped } from "../render/scoped.ts"
+import { type Child, type Host, type HostNode, mount } from "../render/view.ts"
 
 const svgTags = new Set([
   "svg",
@@ -33,17 +28,23 @@ const booleanAttributes = new Set([
 const propertyKeys = new Set(["value", "checked", "selected", "indeterminate"])
 
 type Handler = (event: Event) => void
-const handlers = new WeakMap<Element, Map<string, Handler>>()
+
+/**
+ * One listener function shared by every element: it reads the handler from a
+ * property on the element, so swapping a handler (a machine part changing)
+ * never re-adds a listener, and an element costs no Map and no closure.
+ */
+function dispatch(this: Element, event: Event): void {
+  ;(this as unknown as Record<string, Handler | undefined>)[
+    `$$${event.type}`
+  ]?.(event)
+}
 
 const setEvent = (el: Element, type: string, value: unknown): void => {
-  let map = handlers.get(el)
-  if (map === undefined) {
-    map = new Map()
-    handlers.set(el, map)
-  }
-  if (!map.has(type)) el.addEventListener(type, (e) => map.get(type)?.(e))
-  if (typeof value === "function") map.set(type, value as Handler)
-  else map.delete(type)
+  const slot = el as unknown as Record<string, unknown>
+  const key = `$$${type}`
+  if (!(key in slot)) el.addEventListener(type, dispatch)
+  slot[key] = typeof value === "function" ? value : undefined
 }
 
 const setProp = (node: HostNode, key: string, value: unknown): void => {
@@ -111,6 +112,13 @@ export const domHost: Host = {
   },
   remove: (node) => {
     d(node).parentNode?.removeChild(d(node))
+  },
+  clearBetween: (start, end) => {
+    if (d(start).nextSibling === d(end)) return
+    const range = document.createRange()
+    range.setStartAfter(d(start))
+    range.setEndBefore(d(end))
+    range.deleteContents()
   },
   setProp,
 }

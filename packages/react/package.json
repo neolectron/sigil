@@ -12,5 +12,6 @@
   "peerDependencies": {
     "effect": "4.2.0",
     "react": "19.3.1"
-  }
+  },
+  "sideEffects": false
 }

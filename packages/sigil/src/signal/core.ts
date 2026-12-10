@@ -261,6 +261,45 @@ export const watch = (fn: () => void): (() => void) => {
   }
 }
 
+/**
+ * `selector(source)` returns `isSelected(key)`. A computation that asks about
+ * one key is notified only when that key starts or stops matching, so moving
+ * a selection across a list of n rows reruns two bindings, not n.
+ */
+export const selector = <K>(source: Accessor<K>): ((key: K) => boolean) => {
+  const entries = new Map<
+    K,
+    { readonly node: SignalNode<boolean>; count: number }
+  >()
+  let current = untrack(source)
+  watch(() => {
+    const next = source()
+    if (Object.is(next, current)) return
+    const previous = current
+    current = next
+    batch(() => {
+      entries.get(previous)?.node.write(false)
+      entries.get(next)?.node.write(true)
+    })
+  })
+  return (key) => {
+    let entry = entries.get(key)
+    if (entry === undefined) {
+      entry = {
+        node: new SignalNode(Object.is(key, current), Object.is),
+        count: 0,
+      }
+      entries.set(key, entry)
+    }
+    const held = entry
+    held.count++
+    onCleanup(() => {
+      if (--held.count === 0) entries.delete(key)
+    })
+    return held.node.read()
+  }
+}
+
 /** Defers watchers until `fn` returns, so several writes cause one rerun. */
 export const batch = <A>(fn: () => A): A => {
   batchDepth++

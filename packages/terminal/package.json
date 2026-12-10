@@ -11,5 +11,6 @@
   },
   "peerDependencies": {
     "effect": "4.2.0"
-  }
+  },
+  "sideEffects": false
 }

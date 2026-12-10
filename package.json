@@ -10,28 +10,30 @@
     "check": "pnpm build && tsc --noEmit && oxlint && prettier --check .",
     "test": "vitest run",
     "bench": "node packages/sigil/bench/signals.ts",
-    "prepare": "effect-tsgo patch --typescript --no-oxlint"
+    "prepare": "effect-tsgo patch --typescript --no-oxlint",
+    "bench:dom": "node bench/run.ts"
   },
   "devDependencies": {
     "@effect/tsgo": "0.70.0",
     "@effect/vitest": "4.2.0",
+    "@sigil/effect-ui": "workspace:*",
+    "@sigil/jsx": "workspace:*",
+    "@sigil/kit": "workspace:*",
+    "@sigil/react": "workspace:*",
+    "@sigil/terminal": "workspace:*",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "effect": "4.2.0",
     "happy-dom": "21.0.4",
     "oxlint": "1.93.0",
+    "playwright-core": "1.57.0",
     "prettier": "3.10.1",
-    "typescript": "7.0.2",
-    "vite": "8.3.8",
-    "vitest": "5.1.0",
-    "sigil": "workspace:*",
-    "@sigil/jsx": "workspace:*",
-    "@sigil/kit": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
-    "@types/node": "26.6.12",
-    "@sigil/react": "workspace:*",
-    "@sigil/effect-ui": "workspace:*",
-    "@sigil/terminal": "workspace:*"
+    "sigil": "workspace:*",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
   }
 }

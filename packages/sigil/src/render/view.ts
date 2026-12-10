@@ -1,4 +1,4 @@
-import { Context, Effect, type Scope } from "effect"
+import type { Context } from "effect"
 import {
   type Accessor,
   computed,
@@ -8,7 +8,7 @@ import {
   untrack,
   watch,
 } from "../signal/core.ts"
-import { ServicesKey } from "../signal/effect.ts"
+import { ServicesKey } from "../signal/services.ts"
 
 /**
  * The renderer port. Views are descriptions that do not know their host: a
@@ -37,6 +37,8 @@ export interface Host {
     before: HostNode | null,
   ) => void
   readonly remove: (node: HostNode) => void
+  /** Optional: removes every node strictly between two siblings in one call. */
+  readonly clearBetween?: (start: HostNode, end: HostNode) => void
   /** Sets one prop; `on*` keys are event handlers, `undefined` removes. */
   readonly setProp: (element: HostNode, key: string, value: unknown) => void
 }
@@ -89,7 +91,9 @@ export type Only<T extends string> = Content<View<T>>
 
 export const view = <T extends string = string>(
   build: () => ReadonlyArray<HostNode>,
-): View<T> => ({ [ViewTypeId]: { tag: undefined as never }, build })
+): View<T> => ({ [ViewTypeId]: brand, build }) as View<T>
+
+const brand = { tag: undefined as never }
 
 export const isView = (u: unknown): u is View =>
   typeof u === "object" && u !== null && ViewTypeId in u
@@ -114,6 +118,7 @@ export const nodes = (
 }
 
 const clearBetween = (host: Host, start: HostNode, end: HostNode): void => {
+  if (host.clearBetween !== undefined) return host.clearBetween(start, end)
   for (
     let node = host.next(start);
     node !== null && node !== end;
@@ -137,23 +142,40 @@ const range = (host: Host, start: HostNode, end: HostNode): Array<HostNode> => {
 }
 
 /**
- * A reactive region between two markers. Updates replace whatever is between
- * the markers now (including nodes a nested region inserted later). A text
- * value updates the existing text node in place.
+ * A reactive region. While its value is text it is one text node, updated in
+ * place: no markers. The first time it holds anything else it opens a range
+ * between two markers, and updates replace whatever is between them now
+ * (including nodes a nested region inserted later).
  */
 const region = (accessor: Accessor<Child>, out: Array<HostNode>): void => {
   const host = currentHost()
-  const start = host.createMarker("")
-  const end = host.createMarker("")
-  const fragment = host.createFragment()
-  host.insert(fragment, start, null)
-  host.insert(fragment, end, null)
+  let text: HostNode | undefined
+  let start: HostNode | undefined
+  let end: HostNode | undefined
   watch(() =>
     withHost(host, () => {
       const value = accessor()
+      const isText = typeof value === "string" || typeof value === "number"
+      if (start === undefined || end === undefined) {
+        if (isText) {
+          if (text === undefined) text = host.createText(String(value))
+          else host.setText(text, String(value))
+          return
+        }
+        start = host.createMarker("")
+        end = host.createMarker("")
+        let parent = text === undefined ? null : host.parent(text)
+        if (parent === null) {
+          parent = host.createFragment()
+          if (text !== undefined) host.insert(parent, text, null)
+        }
+        host.insert(parent, start, text ?? null)
+        host.insert(parent, end, text === undefined ? null : host.next(text))
+        text = undefined
+      }
       const only = host.next(start)
       if (
-        (typeof value === "string" || typeof value === "number") &&
+        isText &&
         only !== null &&
         only !== end &&
         host.next(only) === end &&
@@ -168,7 +190,8 @@ const region = (accessor: Accessor<Child>, out: Array<HostNode>): void => {
       for (const node of next) host.insert(parent, node, end)
     }),
   )
-  out.push(...range(host, start, end))
+  if (start === undefined || end === undefined) out.push(text!)
+  else out.push(...range(host, start, end))
 }
 
 export type Props = Readonly<Record<string, unknown>>
@@ -249,12 +272,48 @@ interface Row {
   readonly start: HostNode
   readonly end: HostNode
   readonly dispose: () => void
+  /** Position in the previous render, or -1 for a row built in this one. */
+  index: number
+}
+
+/**
+ * The positions of the longest run of rows whose previous indices increase:
+ * those rows stay where they are, every other row moves. A swap of two rows
+ * moves two rows, not everything between them.
+ */
+const longestIncreasing = (indices: ReadonlyArray<number>): Set<number> => {
+  const tails: Array<number> = []
+  const previous = new Int32Array(indices.length)
+  for (let i = 0; i < indices.length; i++) {
+    const value = indices[i]!
+    if (value < 0) continue
+    let low = 0
+    let high = tails.length
+    while (low < high) {
+      const mid = (low + high) >> 1
+      if (indices[tails[mid]!]! < value) low = mid + 1
+      else high = mid
+    }
+    previous[i] = low > 0 ? tails[low - 1]! : -1
+    tails[low] = i
+  }
+  const keep = new Set<number>()
+  for (
+    let i = tails.length > 0 ? tails[tails.length - 1]! : -1;
+    i >= 0;
+    i = previous[i]!
+  )
+    keep.add(i)
+  return keep
 }
 
 /**
  * A keyed list. Each item keeps its nodes and its owner while it stays in the
- * list (matched by `key`, default identity); only new items are built, and
- * moved rows are moved as whole ranges. The result keeps the row tag.
+ * list (matched by `key`, default identity); only new items are built. Rows
+ * that build one element are that element, with no markers. Moves follow the
+ * longest increasing subsequence, a list built from nothing is inserted in
+ * one go, and an emptied list is cleared in one host call when it can be.
+ * The result keeps the row tag.
  */
 export const For = <T, V extends Child>(props: {
   readonly each: Accessor<ReadonlyArray<T>>
@@ -270,8 +329,25 @@ export const For = <T, V extends Child>(props: {
     host.insert(fragment, start, null)
     host.insert(fragment, end, null)
     const keyOf = props.key ?? ((item: T) => item)
-    let rows = new Map<unknown, Row>()
+    let byKey = new Map<unknown, Row>()
+    let current: Array<Row> = []
     let showingFallback = false
+
+    const build = (item: T, index: number, into: HostNode): Row =>
+      root((dispose) => {
+        const built = nodes(props.children(item, index))
+        if (built.length === 1 && !host.isText(built[0]!)) {
+          host.insert(into, built[0]!, null)
+          return { start: built[0]!, end: built[0]!, dispose, index: -1 }
+        }
+        const rowStart = host.createMarker("")
+        const rowEnd = host.createMarker("")
+        host.insert(into, rowStart, null)
+        for (const node of built) host.insert(into, node, null)
+        host.insert(into, rowEnd, null)
+        return { start: rowStart, end: rowEnd, dispose, index: -1 }
+      })
+
     watch(() => {
       const items = props.each()
       untrack(() =>
@@ -281,43 +357,46 @@ export const For = <T, V extends Child>(props: {
             clearBetween(host, start, end)
             showingFallback = false
           }
-          const next = new Map<unknown, Row>()
-          const ordered: Array<Row> = []
-          items.forEach((item, index) => {
+          const scratch = host.createFragment()
+          const next: Array<Row> = []
+          const nextByKey = new Map<unknown, Row>()
+          let reused = 0
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i]!
             const k = keyOf(item)
-            let row = rows.get(k)
-            if (row === undefined || next.has(k)) {
-              row = root((dispose) => {
-                const rowStart = host.createMarker("")
-                const rowEnd = host.createMarker("")
-                host.insert(parent, rowStart, end)
-                for (const node of nodes(props.children(item, index)))
-                  host.insert(parent, node, end)
-                host.insert(parent, rowEnd, end)
-                return { start: rowStart, end: rowEnd, dispose }
-              })
-            }
-            next.set(k, row)
-            ordered.push(row)
-          })
-          for (const [k, row] of rows) {
-            if (next.get(k) !== row) {
+            let row = nextByKey.has(k) ? undefined : byKey.get(k)
+            if (row === undefined) row = build(item, i, scratch)
+            else reused++
+            nextByKey.set(k, row)
+            next[i] = row
+          }
+          if (reused === 0) {
+            for (const row of current) row.dispose()
+            if (current.length > 0) clearBetween(host, start, end)
+            host.insert(parent, scratch, end)
+          } else {
+            const live = new Set(next)
+            for (const row of current) {
+              if (live.has(row)) continue
               row.dispose()
               for (const node of range(host, row.start, row.end))
                 host.remove(node)
             }
-          }
-          rows = next
-          let cursor: HostNode = host.next(start)!
-          for (const row of ordered) {
-            if (row.start === cursor) {
-              cursor = host.next(row.end)!
-              continue
+            const keep = longestIncreasing(next.map((row) => row.index))
+            let anchor = end
+            for (let i = next.length - 1; i >= 0; i--) {
+              const row = next[i]!
+              if (!keep.has(i)) {
+                for (const node of range(host, row.start, row.end))
+                  host.insert(parent, node, anchor)
+              }
+              anchor = row.start
             }
-            for (const node of range(host, row.start, row.end))
-              host.insert(parent, node, cursor)
           }
-          if (ordered.length === 0 && props.fallback !== undefined) {
+          for (let i = 0; i < next.length; i++) next[i]!.index = i
+          current = next
+          byKey = nextByKey
+          if (next.length === 0 && props.fallback !== undefined) {
             for (const node of nodes(props.fallback))
               host.insert(parent, node, end)
             showingFallback = true
@@ -326,7 +405,7 @@ export const For = <T, V extends Child>(props: {
       )
     })
     onCleanup(() => {
-      for (const row of rows.values()) row.dispose()
+      for (const row of current) row.dispose()
     })
     return range(host, start, end)
   })
@@ -339,10 +418,10 @@ export const mount = (
   host: Host,
   child: Child,
   container: HostNode,
-  services: Context.Context<never> = Context.empty(),
+  services?: Context.Context<never>,
 ): (() => void) =>
   root((dispose) => {
-    provideContext(ServicesKey, services)
+    if (services !== undefined) provideContext(ServicesKey, services)
     return withHost(host, () => {
       const start = host.createMarker("sigil")
       const end = host.createMarker("/sigil")
@@ -355,23 +434,3 @@ export const mount = (
       return dispose
     })
   }, undefined)
-
-/**
- * Mounts for the lifetime of the Scope, with the services the Effect runs
- * with: `Layer.effectDiscard(mountScoped(host, App(), el))` is the app.
- */
-export const mountScoped = <R = never>(
-  host: Host,
-  child: Child,
-  container: HostNode,
-): Effect.Effect<void, never, Scope.Scope | R> =>
-  Effect.gen(function* () {
-    const services = yield* Effect.context<R>()
-    const dispose = mount(
-      host,
-      child,
-      container,
-      services as Context.Context<never>,
-    )
-    yield* Effect.addFinalizer(() => Effect.sync(dispose))
-  })

@@ -10,5 +10,6 @@
   },
   "dependencies": {
     "sigil": "workspace:*"
-  }
+  },
+  "sideEffects": false
 }

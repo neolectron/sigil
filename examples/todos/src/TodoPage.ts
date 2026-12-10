@@ -1,8 +1,6 @@
 import { component, For, h, Show } from "sigil/dom"
 import { Link, useMatch } from "sigil/router"
-import { computed, readContext, signal } from "sigil/signal"
-import { ServicesKey } from "sigil/signal"
-import { Context } from "effect"
+import { computed, signal, useService } from "sigil/signal"
 import { type Filter, todosRoute } from "./routes.ts"
 import { type Todo, Todos } from "./Todos.ts"
 
@@ -12,8 +10,7 @@ import { type Todo, Todos } from "./Todos.ts"
  * typed search param.
  */
 
-const useTodos = () =>
-  Context.get(readContext(ServicesKey) as Context.Context<Todos>, Todos)
+const useTodos = () => useService(Todos)
 
 const visible = (filter: Filter, todo: Todo) =>
   filter === "all" || (filter === "done" ? todo.done : !todo.done)

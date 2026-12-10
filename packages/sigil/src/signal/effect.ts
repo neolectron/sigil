@@ -1,8 +1,8 @@
+import { ServicesKey } from "./services.ts"
 import { Cause, Context, Effect, Exit, Fiber, Option, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
   type Accessor,
-  contextKey,
   onCleanup,
   readContext,
   signal,
@@ -15,13 +15,15 @@ import {
  * provides it from the app's Layer; a subtree can provide more with
  * `provideServices`.
  */
-export const ServicesKey = contextKey<Context.Context<never>>(
-  "sigil/Services",
-  Context.empty(),
-)
+export { ServicesKey }
 
-const services = <R>(): Context.Context<R> =>
-  readContext(ServicesKey) as Context.Context<R>
+/** The owner's services, or none. Kept lazy so apps without Effects do not bundle Effect. */
+export const services = <R>(): Context.Context<R> =>
+  (readContext(ServicesKey) ?? Context.empty()) as Context.Context<R>
+
+/** A service from the owner's Context, for code that is not an Effect (a view, an event handler). */
+export const useService = <I, S>(key: Context.Key<I, S>): S =>
+  Context.get(services<I>(), key)
 
 /**
  * Forks `effect` with the owner's services. The fiber is interrupted when the

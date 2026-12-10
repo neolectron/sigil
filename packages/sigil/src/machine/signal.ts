@@ -1,13 +1,11 @@
-import type { Context } from "effect"
 import {
   type Accessor,
   onCleanup,
-  readContext,
   signal,
   untrack,
   watch,
 } from "../signal/core.ts"
-import { ServicesKey } from "../signal/effect.ts"
+import { services } from "../signal/effect.ts"
 import * as Machine from "./machine.ts"
 
 /**
@@ -29,9 +27,9 @@ export const useMachine = <
 ): Machine.Handle<S, E, P> => {
   const read =
     typeof input === "function" ? (input as Accessor<I>) : () => input
-  const services = readContext(ServicesKey) as Context.Context<R>
+  const context = services<R>()
   const { service, stop } = untrack(() =>
-    Machine.startSync(machine, read(), services, options),
+    Machine.startSync(machine, read(), context, options),
   )
   const state = signal(service.state())
   service.subscribe((next) => state.set(next))

@@ -1,21 +1,19 @@
-import { Context, Effect } from "effect"
+import { Effect } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { component, For, h, Show } from "sigil/dom"
 import { useMachine } from "sigil/machine"
 import {
   fork,
   onCleanup,
-  readContext,
   resource,
-  ServicesKey,
   signal,
   watch,
+  useService,
 } from "sigil/signal"
 import { connection } from "./connection.ts"
 import { Market, type Quote } from "./Market.ts"
 
-const useMarket = () =>
-  Context.get(readContext(ServicesKey) as Context.Context<Market>, Market)
+const useMarket = () => useService(Market)
 
 /** Two text bindings per row; the row itself is built once. */
 const QuoteRow = (quote: Quote) =>

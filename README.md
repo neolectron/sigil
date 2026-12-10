@@ -42,6 +42,7 @@ export const noteRoute = Route.make(notesRoute, {
 - [docs/comparison.md](docs/comparison.md): charts of what comes from Effect UI, TanStack Router, Solid,
   Effect Atom, zag-js and others.
 - [docs/adapters/](docs/adapters/README.md): renderers and bindings, with a comparison matrix.
+- [docs/performance.md](docs/performance.md): DOM and bundle benchmarks, what was optimised.
 - [docs/findings.md](docs/findings.md): running log of what we learned.
 - [docs/research/](docs/research/): the research behind it, with source references.
 
@@ -64,4 +65,5 @@ nix develop -c pnpm dev      # the notes example
 nix develop -c pnpm test     # vitest + happy-dom
 nix develop -c pnpm check    # build, tsc (Effect diagnostics), oxlint, prettier
 nix develop -c pnpm bench    # sigil signals vs effect Atom
+# DOM bench vs vanilla and React: see docs/performance.md
 ```
