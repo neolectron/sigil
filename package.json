@@ -1,0 +1,26 @@
+{
+  "name": "sigil-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.9.0",
+  "scripts": {
+    "dev": "pnpm -F @sigil/example-notes dev",
+    "build": "pnpm -F @sigil/example-notes build",
+    "check": "pnpm build && tsc --noEmit && oxlint && prettier --check .",
+    "test": "vitest run",
+    "bench": "node packages/sigil/bench/signals.ts",
+    "prepare": "effect-tsgo patch --typescript --no-oxlint"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.70.0",
+    "@effect/vitest": "4.2.0",
+    "effect": "4.2.0",
+    "happy-dom": "21.0.4",
+    "oxlint": "1.93.0",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  }
+}

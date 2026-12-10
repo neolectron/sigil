@@ -1,0 +1,267 @@
+# sigil design
+
+sigil is a proof of concept: what an Effect frontend looks like with fine-grained signals instead of a
+virtual DOM, statecharts for component behaviour, and a TanStack-style router on Effect's HttpRouter
+matcher. The reasons behind each choice are in [comparison.md](comparison.md) and [research/](research/).
+
+## Layers
+
+```mermaid
+flowchart TB
+  subgraph app["App (examples/notes)"]
+    routes["routes.tsx: route tree, loaders, guards"]
+    pages["pages/*.tsx: JSX"]
+    services["Notes, Session: Context.Service + Layer"]
+  end
+  subgraph kit["@sigil/kit"]
+    dialog["Dialog.machine + connect"]
+    tabs["Tabs.machine + connect"]
+  end
+  subgraph sigil["sigil"]
+    signal["sigil/signal: signal, computed, watch, owner tree<br/>resource, action, fork (Effect ↔ owner)"]
+    dom["sigil/dom: JSX runtime, regions, For, Show, bind, useMachine"]
+    machine["sigil/machine: statechart interpreter, state Scopes"]
+    router["sigil/router: Route tree, Router, Link, Outlet, useMatch"]
+  end
+  effect["effect: Fiber, Scope, Layer, Schema, AsyncResult, FindMyWay"]
+  pages --> dom
+  pages --> router
+  pages --> kit
+  routes --> router
+  kit --> machine
+  kit --> dom
+  dom --> signal
+  router --> signal
+  router --> effect
+  machine --> effect
+  signal --> effect
+  services --> effect
+```
+
+`sigil/machine` does not import the DOM or the signal graph: a machine is a store with `subscribe`, so a
+React or terminal adapter is ~30 lines, like `dom/machine.ts`.
+
+## 1. Signals: synchronous core, Effect around it
+
+[`signal/core.ts`](../packages/sigil/src/signal/core.ts) is a push-pull graph (Reactively / alien-signals
+family). A write marks dependents `DIRTY`/`CHECK`; a read refreshes only what is stale; watchers flush once
+when the outermost write or `batch` ends. Every computation is an owner: rerunning or disposing it disposes
+its children and runs `onCleanup`s. Context (`provideContext`/`readContext`) walks the owner chain.
+
+Effect does not track reads, so it is not the signal graph (see
+[effect-primitives.md §4](research/effect-primitives.md)). It does everything around it:
+[`signal/effect.ts`](../packages/sigil/src/signal/effect.ts) ties fibers to owners.
+
+```ts
+const services = readContext(ServicesKey) // the app Layer's Context, provided at mount
+fork(effect) // interrupted when the owner reruns or is disposed
+resource(key, (k) => loadEffect(k)) // AsyncResult<A, E>; a new key interrupts the old fiber,
+// the previous value stays visible with waiting: true
+action((input) => mutateEffect(input)) // run / result / pending; latest call wins
+```
+
+## 2. DOM: regions instead of a VDOM
+
+[`dom/render.ts`](../packages/sigil/src/dom/render.ts). JSX builds `View`s lazily under the inserting owner.
+
+- A function prop (`class={() => …}`) is one watcher that sets one attribute.
+- A function child (`{() => …}`) is a region between two comment markers. A string updates the text node in
+  place; anything else replaces what is between the markers (by range, so nodes a nested region inserted
+  later are removed too).
+- `bind={api.trigger}` spreads a reactive prop bag: keys that appear, change or disappear are patched, and
+  event handlers are swapped without re-adding listeners. This is how machine parts reach the DOM.
+- `For` keeps one owner and one DOM range per key and moves ranges on reorder. `Show` switches branches.
+
+No compiler: `{count}` or `{() => count() + 1}` is reactive, `{count()}` is read once.
+
+## 3. Machines: zag's split, Effect's lifetimes
+
+[`machine/machine.ts`](../packages/sigil/src/machine/machine.ts),
+[`kit/dialog.ts`](../packages/kit/src/dialog.ts).
+
+```ts
+export const machine = Machine.make<DialogState, DialogEvent>()({
+  id: "dialog",
+  props: (input: DialogInput): DialogProps => ({ modal: input.modal ?? true, ... }), // defaults
+  initial: (props) => ((props.open ?? props.defaultOpen) ? opened() : closed()),
+  sync: ({ state, props }) => /* controlled `open` prop → target state */,
+  states: {
+    Closed: { on: { Open: opened, Toggle: opened } },
+    Open: {
+      entry: ...,                   // focus the first element
+      effects: [dismissOnEscape, dismissOnPointerOutside, trapFocus], // fibers in the Open Scope
+      after: [{ delay: ({ props }) => props.autoCloseMs, to: closed }],
+      exit: ...,                    // runs after the effects were interrupted: return focus
+      on: { Close: closed, Toggle: closed, Dismiss: closed },
+    },
+  },
+})
+
+export const connect = (dialog) => ({
+  trigger: () => ({ ...parts.trigger, "aria-expanded": ..., onClick: () => dialog.send({ _tag: "Toggle" }) }),
+  content: () => ({ ...parts.content, role: "dialog", hidden: !dialog.matches("Open"), ... }),
+})
+```
+
+```tsx
+const api = Dialog.connect(useMachine(Dialog.machine, { autoCloseMs: 10_000 }))
+<button bind={api.trigger}>Delete…</button>
+<div bind={api.content}>…</div>
+```
+
+Semantics:
+
+1. State is a tagged union; data lives in the state that has it (`Tabs`' `Ready { value }`).
+2. `send` queues; transitions run to completion. `transition(machine, state, event, props)` is pure, so
+   most behaviour is tested without a DOM.
+3. Entering a state creates a Scope. `entry`, every `effects` entry and every `after` timer is a fiber in it,
+   started synchronously (listeners exist before `send` returns). Leaving closes the Scope (interrupting
+   them) and then runs `exit`. Effects need no cleanup bookkeeping: `listen(document, "keydown", f)` is
+   `Effect.callback` with a finalizer.
+4. Handlers return the next state or `undefined` (not handled); the machine-level `on` is the fallback.
+5. `sync` reconciles controlled props; `useMachine` re-runs it when an accessor input changes.
+6. Machine effects run with the app's services (`R`), so a machine can call an API service.
+
+Not done: hierarchy and parallel regions (zag ships ~50 machines without them), history, an inspector UI.
+
+## 4. Router: FindMyWay + TanStack's lifecycle as one fiber
+
+[`router/route.ts`](../packages/sigil/src/router/route.ts),
+[`router/router.ts`](../packages/sigil/src/router/router.ts),
+[`router/components.ts`](../packages/sigil/src/router/components.ts).
+
+### Routes
+
+```ts
+export const noteRoute = Route.make(notesRoute, {
+  path: ":id",                                    // HttpRouter path syntax
+  params: { id: Schema.NumberFromString },        // merged with the parent's params
+  loader: ({ params }) =>                         // an Effect: typed E, services in R
+    Notes.use((notes) => notes.get(params.id)).pipe(
+      Effect.catchTag("NoteNotFound", () => Effect.fail(Route.notFound())),
+    ),
+  component: Route.lazy(() => import("./pages/NotePage.tsx")),
+})
+
+export const adminRoute = Route.make(rootRoute, {
+  path: "admin",
+  beforeLoad: Effect.fnUntraced(function* () {    // middleware: redirect or extend the context
+    const user = (yield* Session).user()
+    if (Option.isNone(user)) return yield* Route.redirect(loginRoute.href({ search: { redirect: "/admin" } }))
+    return { user: user.value }
+  }),
+})
+
+// In a page:
+const note = useMatch(noteRoute)   // note.data(): Note, note.params.id: number, note.search(), note.context()
+<Link to={noteRoute} params={{ id: 2 }}>Two</Link>   // typed params; preloads on hover/focus/touch
+```
+
+Only leaves are registered in FindMyWay, by full path, so ranking (static > param > wildcard) comes from the
+same radix tree HttpRouter uses on the server. A layout matches when one of its children does.
+
+### A navigation
+
+```mermaid
+sequenceDiagram
+  participant H as History
+  participant R as Router fiber
+  participant B as beforeLoad (serial)
+  participant L as loaders (parallel)
+  participant UI as matches signal
+  H->>R: push /notes/3 (interrupts the previous navigation fiber)
+  R->>R: FindMyWay.find → branch [root, notes, note]; decode params + search
+  R->>B: root → notes → note, context accumulates
+  B-->>R: Redirect → history.replace, stop
+  R->>L: kept matches reuse data; others go through the cache
+  alt all loaded within pendingMs (1000)
+    L-->>R: outcomes
+  else too slow
+    R->>UI: commit branch with pending matches (pendingComponent)
+    L-->>R: outcomes, then wait out pendingMinMs (500)
+  end
+  R->>UI: commit in one batch (data, status, location)
+  R-->>L: background revalidation for stale-but-shown entries
+```
+
+A match is `route id | own path params | loaderDeps`. Its object is reused while the id stays the same, so a
+layout keeps its DOM and its data when only the child changes, and pages read `data`/`search` through
+signals that update in place. Search changes that are not `loaderDeps` never reload.
+
+Superseded navigations are interrupted fibers. A navigation's own loads are interrupted with it; a preload's
+load keeps running to warm the cache, and a navigation that needs the same entry joins its fiber.
+
+### Defaults
+
+| Option                       | sigil                                                 | TanStack               | Why                                                                                       |
+| ---------------------------- | ----------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| `preload`                    | **`"intent"`**                                        | `false`                | hover → click is the most common navigation; Effect UI also preloads on intent            |
+| `preloadDelay`               | 50 ms                                                 | 50 ms                  | skip pointer fly-overs; cancelled on `mouseleave`                                         |
+| `staleTime`                  | 0                                                     | 0                      | re-entering a route revalidates in the background                                         |
+| `preloadStaleTime`           | 30 s                                                  | 30 s                   | a hover then a click loads once                                                           |
+| `gcTime`                     | 5 min                                                 | 5 min                  | back/forward shows data instantly                                                         |
+| `pendingMs` / `pendingMinMs` | 1000 / 500                                            | 1000 / 500             | no spinner for fast loads, no flash for slow ones                                         |
+| search values                | JSON, Schema per field                                | JSON, `validateSearch` | `?page=2` is a number; a bad value falls back to its default instead of failing the route |
+| not found                    | nearest `notFoundComponent`, inside the layouts       | fuzzy (same)           | the shell stays                                                                           |
+| matching                     | case-sensitive, trailing slash ignored                | case-insensitive       | different spellings are different URLs                                                    |
+| scroll                       | restore on back/forward, top on push, `#hash` scrolls | same                   |                                                                                           |
+
+### Why not HttpRouter itself
+
+It runs in the browser (proved in [effect-primitives.md §1](research/effect-primitives.md)), but it picks one
+route per URL (no layouts), returns HTTP responses, costs 169 KB gzip and 31–69 µs per navigation.
+FindMyWay alone is 4.5 KB and ~1 µs per match; `beforeLoad` keeps HttpRouter's middleware shape
+(serial, can short-circuit, extends what the next step sees).
+
+## 5. App wiring
+
+```tsx
+const App = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const services = yield* Effect.context<Notes | Session>()
+    const router = Router.make({
+      root: rootRoute,
+      history: History.browser(),
+      services,
+    })
+    yield* Effect.addFinalizer(() => Effect.sync(() => router.dispose()))
+    yield* render(
+      <RouterView router={router} />,
+      document.getElementById("app")!,
+    )
+  }),
+).pipe(Layer.provide([Notes.layer, Session.layer]))
+
+Layer.launch(App).pipe(Effect.runFork)
+```
+
+One Layer is the only wiring. Loaders, guards, actions, resources and machine effects run with it.
+
+## 6. Verification
+
+- `pnpm test`: 27 tests: signal graph (laziness, diamond, batching, cleanup), DOM (in-place text, keyed
+  moves, nested region removal), machines (pure transition, effects interrupted on exit, `after` with
+  `TestClock`), router (nested layouts, kept layout data, redirect, context, search defaults, preload once,
+  interruption of superseded navigations even after a preload, pending UI timing, not found, active links),
+  kit (dialog ARIA, focus in/out, Escape, outside pointer, controlled; tabs keyboard).
+- `pnpm check`: Vite build, `tsc` with the Effect language-service diagnostics, oxlint, Prettier.
+- The example was driven in headless Chrome: preload-then-click renders in ~50 ms, note 3 keeps the old page
+  then shows "Loading…", a superseded click wins, `Add note` shows pending then invalidates, typed search
+  round-trips, `/admin` redirects and comes back after sign-in, tabs and dialog work by keyboard,
+  unknown URLs render inside the shell. That run found a real bug (regions leaking nodes inserted by nested
+  regions), fixed with a regression test.
+
+## Next steps
+
+Ordered by value for the effort.
+
+1. **JSX expression wrapping** in a tiny Vite/oxc plugin, so `{count()}` is reactive (Solid's main ergonomic
+   win, without its template compiler).
+2. **A Query service** shared by loaders and components (`staleTime`, dedup, GC), so a route loader and a
+   component read the same cache entry; mutations invalidate by Reactivity keys.
+3. **Typed `E` at boundaries**: `errorComponent` receives the route's `E` instead of `unknown`.
+4. **Navigation API + view transitions + blocking** (`Router.blocked`-style guard as a machine).
+5. **SSR**: run the navigation fiber on the server with a memory history, serialise loader results through
+   Schema, hydrate the same match ids.
+6. **Machine hierarchy + inspector**: nested states, an `inspect` stream to a devtools panel.
+7. **Devtools/MCP** in the spirit of Effect UI: navigation log, machine transitions, loader spans.

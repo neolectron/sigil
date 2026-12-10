@@ -1,0 +1,17 @@
+{
+  "name": "sigil",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./signal": "./src/signal/index.ts",
+    "./machine": "./src/machine/index.ts",
+    "./dom": "./src/dom/index.ts",
+    "./router": "./src/router/index.ts",
+    "./jsx-runtime": "./src/dom/jsx-runtime.ts",
+    "./jsx-dev-runtime": "./src/dom/jsx-runtime.ts"
+  },
+  "peerDependencies": {
+    "effect": "4.2.0"
+  }
+}

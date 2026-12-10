@@ -1,1 +1,56 @@
 # sigil
+
+A proof-of-concept Effect frontend framework:
+
+- **Fine-grained signals, no virtual DOM.** A binding updates one text node or attribute.
+- **Statecharts for component behaviour**, split from markup like zag-js / Ark UI: a machine plus `connect`
+  that returns prop bags. Effects belong to a state and are interrupted when it is left.
+- **A TanStack-style router on Effect's HttpRouter matcher**: a route tree with layouts and `<Outlet/>`,
+  `beforeLoad` as middleware, loaders in parallel, Schema-typed params and search, intent preloading,
+  stale-while-revalidate caching and pending UI, every navigation one interruptible fiber.
+- **Effect for everything async**: loaders, guards, actions and machine effects are Effects with typed errors,
+  services from one Layer, and cancellation by fiber interruption.
+
+```tsx
+const counter = signal(0)
+<button onClick={() => counter.update((n) => n + 1)}>clicked {counter} times</button>
+
+const api = Dialog.connect(useMachine(Dialog.machine, { modal: true }))
+<button bind={api.trigger}>Open</button>
+<div bind={api.content}>…</div>
+
+export const noteRoute = Route.make(notesRoute, {
+  path: ":id",
+  params: { id: Schema.NumberFromString },
+  loader: ({ params }) => Notes.use((notes) => notes.get(params.id)),
+  component: Route.lazy(() => import("./pages/NotePage.tsx")),
+})
+```
+
+## Read
+
+- [docs/design.md](docs/design.md): how it works, the navigation lifecycle, the defaults, next steps.
+- [docs/comparison.md](docs/comparison.md): charts of what comes from Effect UI, TanStack Router, Solid,
+  Effect Atom, zag-js and others.
+- [docs/research/](docs/research/): the research behind it, with source references.
+
+## Layout
+
+| Path                         | What                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| `packages/sigil/src/signal`  | signal graph, owners, context; `resource`, `action`, `fork` (Effect ↔ owner) |
+| `packages/sigil/src/dom`     | JSX runtime, regions, `For`, `Show`, `bind`, `render`, `useMachine`          |
+| `packages/sigil/src/machine` | statechart interpreter, state Scopes, `anatomy`                              |
+| `packages/sigil/src/router`  | `Route`, `Router`, `History`, `Link`, `Outlet`, `useMatch`                   |
+| `packages/kit/src`           | `Dialog`, `Tabs` machines + `connect`                                        |
+| `examples/notes`             | the demo app                                                                 |
+
+## Run
+
+```sh
+nix develop -c pnpm install
+nix develop -c pnpm dev      # the notes example
+nix develop -c pnpm test     # vitest + happy-dom
+nix develop -c pnpm check    # build, tsc (Effect diagnostics), oxlint, prettier
+nix develop -c pnpm bench    # sigil signals vs effect Atom
+```

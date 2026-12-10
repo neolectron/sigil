@@ -1,0 +1,386 @@
+import { Data, type Effect, Option, Schema } from "effect"
+import type { Child } from "../dom/render.ts"
+
+/**
+ * Routes form a tree, as in TanStack Router: a route with children is a
+ * layout that renders an `<Outlet/>`, a route without a path is a pathless
+ * layout, and only leaves are registered in the matcher.
+ *
+ * Paths use the syntax of Effect's HttpRouter (`/notes/:id`, `/files/*`)
+ * because the leaves are registered in the same FindMyWay radix tree that
+ * HttpRouter uses on the server.
+ */
+
+/** Thrown from `beforeLoad` or `loader` to send the user elsewhere. */
+export class Redirect extends Data.TaggedError("Redirect")<{
+  readonly href: string
+  readonly replace: boolean
+}> {}
+
+/** Thrown from `beforeLoad` or `loader` to render the nearest `notFound`. */
+export class NotFound extends Data.TaggedError("NotFound")<{
+  readonly message: string
+}> {}
+
+export const redirect = (
+  href: string,
+  options?: { readonly replace?: boolean },
+): Redirect => new Redirect({ href, replace: options?.replace ?? true })
+
+export const notFound = (message = "Not found"): NotFound =>
+  new NotFound({ message })
+
+export type Component = () => Child
+
+/** A component that is loaded on first use (route-level code splitting). */
+export interface Lazy {
+  readonly _tag: "Lazy"
+  readonly load: () => Promise<Component>
+}
+
+export const lazy = (
+  load: () => Promise<{ readonly default: Component }>,
+): Lazy => ({
+  _tag: "Lazy",
+  load: () => load().then((module) => module.default),
+})
+
+type StructFields = Schema.Struct.Fields
+
+type Merge<A, B> = [keyof B] extends [never] ? A : Omit<A, keyof B> & B
+type Simplify<A> = { [K in keyof A]: A[K] } & {}
+
+export interface LoadArgs<Params, Search, Ctx> {
+  readonly params: Params
+  readonly search: Search
+  readonly context: Ctx
+  readonly preload: boolean
+}
+
+export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
+  /** Segment relative to the parent. Omit it for a pathless layout. */
+  readonly path?: string
+  /** Decodes the path params of this segment; they are merged with the parent's. */
+  readonly params?: StructFields
+  /** Decodes this route's search params. Invalid values fall back to their default. */
+  readonly search?: StructFields
+  /**
+   * Picks the search params the loader depends on. They are part of the match
+   * id, so a change reloads; the rest of the search never does.
+   */
+  readonly loaderDeps?: (args: { readonly search: Search }) => Deps
+  /** Runs serially, parent to child, on every navigation and preload. Its result extends the context. */
+  readonly beforeLoad?: (
+    args: LoadArgs<Params, Search, Ctx>,
+  ) => Effect.Effect<Own, E | Redirect | NotFound, R>
+  /** Runs in parallel with the other matches' loaders. Its result is cached by match id. */
+  readonly loader?: (
+    args: LoadArgs<Params, Search, Simplify<Merge<Ctx, Own>>> & {
+      readonly deps: Deps
+    },
+  ) => Effect.Effect<Data, E | Redirect | NotFound, R>
+  readonly component?: Component | Lazy
+  /** Shown when the loader takes longer than `pendingMs`. Inherited from the parent. */
+  readonly pendingComponent?: Component
+  /** Shown when this route or a child fails. */
+  readonly errorComponent?: (props: {
+    readonly error: unknown
+    readonly reset: () => void
+  }) => Child
+  /** Shown when a `NotFound` is thrown here or below, or no child matches. */
+  readonly notFoundComponent?: Component
+  readonly staleTime?: number
+  readonly preloadStaleTime?: number
+  readonly gcTime?: number
+  readonly pendingMs?: number
+  readonly pendingMinMs?: number
+  /** Arbitrary typed metadata, such as a breadcrumb label. */
+  readonly meta?: (args: {
+    readonly params: Params
+    readonly data: NoInfer<Data> | undefined
+  }) => RouteMeta
+}
+
+export interface RouteMeta {
+  readonly title?: string
+  readonly breadcrumb?: string
+}
+
+export interface AnyRoute {
+  readonly id: string
+  readonly fullPath: string
+  readonly parent: AnyRoute | undefined
+  readonly depth: number
+  readonly children: Array<AnyRoute>
+  readonly options: RouteOptions<any, any, any, any, any, any, any, any>
+  readonly decodeParams: (
+    raw: Record<string, string | undefined>,
+  ) => Option.Option<Record<string, unknown>>
+  readonly decodeSearch: (
+    raw: Record<string, unknown>,
+  ) => Record<string, unknown>
+  readonly encodeSearch: (
+    search: Record<string, unknown>,
+  ) => Record<string, unknown>
+}
+
+export interface Route<
+  Params,
+  Search,
+  Ctx,
+  Data,
+  E = never,
+  R = never,
+> extends AnyRoute {
+  readonly "~types": {
+    readonly params: Params
+    readonly search: Search
+    readonly context: Ctx
+    readonly data: Data
+    readonly error: E
+    readonly services: R
+  }
+  /** Prints the URL of this route. Search values equal to their default are left out. */
+  readonly href: (...args: HrefArgs<Params, Search>) => string
+}
+
+type IsEmpty<A> = [keyof A] extends [never] ? true : false
+
+export type HrefArgs<Params, Search> =
+  IsEmpty<Params> extends true
+    ? [options?: { readonly search?: Partial<Search>; readonly hash?: string }]
+    : [
+        options: {
+          readonly params: Params
+          readonly search?: Partial<Search>
+          readonly hash?: string
+        },
+      ]
+
+export type AnyTypedRoute = Route<any, any, any, any, any, any>
+export type ParamsOf<T> =
+  T extends Route<infer P, any, any, any, any, any> ? P : never
+export type SearchOf<T> =
+  T extends Route<any, infer S, any, any, any, any> ? S : never
+export type DataOf<T> =
+  T extends Route<any, any, any, infer D, any, any> ? D : never
+export type ContextOf<T> =
+  T extends Route<any, any, infer C, any, any, any> ? C : never
+export type ServicesOf<T> =
+  T extends Route<any, any, any, any, any, infer R> ? R : never
+export type ErrorOf<T> =
+  T extends Route<any, any, any, any, infer E, any> ? E : never
+
+const joinPath = (parent: string, segment: string | undefined): string => {
+  if (segment === undefined || segment === "" || segment === "/")
+    return parent === "" ? "/" : parent
+  const base = parent === "/" ? "" : parent
+  return `${base}/${segment.replace(/^\/+/, "")}`.replace(/\/+$/, "") || "/"
+}
+
+/**
+ * URL search values are JSON when they parse as JSON, strings otherwise, so
+ * `?page=2` is the number 2 and `?q=abc` the string "abc" (TanStack's default).
+ */
+export const parseSearchValue = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return raw
+  }
+}
+
+export const stringifySearchValue = (value: unknown): string => {
+  if (typeof value === "string") {
+    return parseSearchValue(value) === value ? value : JSON.stringify(value)
+  }
+  return JSON.stringify(value)
+}
+
+const makeSearchCodec = (fields: StructFields | undefined) => {
+  if (fields === undefined) {
+    return {
+      decode: () => ({}),
+      encode: () => ({}),
+    }
+  }
+  const perField = Object.entries(fields).map(([key, schema]) => {
+    const struct = Schema.Struct({ [key]: schema })
+    const decode = Schema.decodeUnknownOption(
+      struct as unknown as Schema.Codec<Record<string, unknown>, unknown>,
+    )
+    const fallback = decode({})
+    return { key, decode, fallback }
+  })
+  return {
+    decode: (raw: Record<string, unknown>) => {
+      const out: Record<string, unknown> = {}
+      for (const { key, decode, fallback } of perField) {
+        const decoded = key in raw ? decode({ [key]: raw[key] }) : Option.none()
+        const value = Option.isSome(decoded) ? decoded : fallback
+        if (Option.isSome(value) && key in value.value)
+          out[key] = value.value[key]
+      }
+      return out
+    },
+    encode: (search: Record<string, unknown>) => {
+      const out: Record<string, unknown> = {}
+      for (const { key, fallback } of perField) {
+        const value = search[key]
+        if (value === undefined) continue
+        const defaultValue = Option.isSome(fallback)
+          ? fallback.value[key]
+          : undefined
+        if (
+          defaultValue !== undefined &&
+          JSON.stringify(defaultValue) === JSON.stringify(value)
+        )
+          continue
+        out[key] = value
+      }
+      return out
+    },
+  }
+}
+
+let routeIds = 0
+
+const build = (
+  parent: AnyRoute | undefined,
+  options: RouteOptions<any, any, any, any, any, any, any, any>,
+  id: string | undefined,
+): AnyRoute => {
+  const fullPath =
+    parent === undefined ? "/" : joinPath(parent.fullPath, options.path)
+  const ownParams =
+    options.params === undefined
+      ? undefined
+      : Schema.decodeUnknownOption(
+          Schema.Struct(options.params) as unknown as Schema.Codec<
+            Record<string, unknown>,
+            unknown
+          >,
+        )
+  const search = makeSearchCodec(options.search)
+  const route: AnyRoute & { href: (options?: HrefOptions) => string } = {
+    id: id ?? (parent === undefined ? "__root__" : `${fullPath}#${++routeIds}`),
+    fullPath,
+    parent,
+    depth: parent === undefined ? 0 : parent.depth + 1,
+    children: [],
+    options,
+    decodeParams: (raw) => {
+      const inherited =
+        parent === undefined ? Option.some({}) : parent.decodeParams(raw)
+      if (Option.isNone(inherited)) return inherited
+      if (ownParams === undefined) return inherited
+      const own = ownParams(raw)
+      return Option.map(own, (value) => ({ ...inherited.value, ...value }))
+    },
+    decodeSearch: (raw) => ({
+      ...parent?.decodeSearch(raw),
+      ...search.decode(raw),
+    }),
+    encodeSearch: (value) => ({
+      ...parent?.encodeSearch(value),
+      ...search.encode(value),
+    }),
+    href: (hrefOptions) => printHref(route, hrefOptions),
+  }
+  parent?.children.push(route)
+  return route
+}
+
+interface HrefOptions {
+  readonly params?: Record<string, unknown> | undefined
+  readonly search?: Record<string, unknown> | undefined
+  readonly hash?: string | undefined
+}
+
+/** Fills `:param` and `*` segments and appends the encoded search. */
+export const printHref = (
+  route: AnyRoute,
+  options: HrefOptions = {},
+): string => {
+  const params = options.params ?? {}
+  const pathname = route.fullPath.replace(
+    /:([A-Za-z0-9_]+)|\*/g,
+    (match, name: string | undefined) => {
+      const value = name === undefined ? params["*"] : params[name]
+      if (value === undefined)
+        throw new Error(`Missing param ${match} for ${route.fullPath}`)
+      return name === undefined
+        ? String(value)
+        : encodeURIComponent(String(value))
+    },
+  )
+  const encoded = route.encodeSearch(options.search ?? {})
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(encoded))
+    query.set(key, stringifySearchValue(value))
+  const search = query.toString()
+  return `${pathname}${search === "" ? "" : `?${search}`}${options.hash === undefined ? "" : `#${options.hash}`}`
+}
+
+type FieldsType<F> = F extends StructFields ? Schema.Struct<F>["Type"] : {}
+
+/** The root route: the app shell. Its context is what `Router.make` is given. */
+export const root = <
+  Ctx = {},
+  const SF extends StructFields = {},
+  Own = {},
+  Data = undefined,
+  E = never,
+  R = never,
+>(
+  options: Omit<
+    RouteOptions<{}, FieldsType<SF>, undefined, Ctx, Own, Data, E, R>,
+    "path" | "params" | "search"
+  > & {
+    readonly search?: SF
+  } = {},
+): Route<{}, FieldsType<SF>, Simplify<Merge<Ctx, Own>>, Data, E, R> =>
+  build(
+    undefined,
+    options as RouteOptions<any, any, any, any, any, any, any, any>,
+    "__root__",
+  ) as never
+
+/** A child route. Params, search and context accumulate from the parent. */
+export const make = <
+  P extends AnyTypedRoute,
+  const PF extends StructFields = {},
+  const SF extends StructFields = {},
+  Deps = undefined,
+  Own = {},
+  Data = undefined,
+  E = never,
+  R = never,
+>(
+  parent: P,
+  options: Omit<
+    RouteOptions<
+      Simplify<ParamsOf<P> & FieldsType<PF>>,
+      Simplify<SearchOf<P> & FieldsType<SF>>,
+      Deps,
+      ContextOf<P>,
+      Own,
+      Data,
+      E,
+      R
+    >,
+    "params" | "search"
+  > & { readonly params?: PF; readonly search?: SF; readonly id?: string },
+): Route<
+  Simplify<ParamsOf<P> & FieldsType<PF>>,
+  Simplify<SearchOf<P> & FieldsType<SF>>,
+  Simplify<Merge<ContextOf<P>, Own>>,
+  Data,
+  E | ErrorOf<P>,
+  R | ServicesOf<P>
+> =>
+  build(
+    parent,
+    options as unknown as RouteOptions<any, any, any, any, any, any, any, any>,
+    options.id,
+  ) as never

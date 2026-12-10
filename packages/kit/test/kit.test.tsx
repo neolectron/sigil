@@ -1,0 +1,153 @@
+import { it } from "@effect/vitest"
+import { Effect } from "effect"
+import { afterEach, expect } from "vitest"
+import { Dialog, Tabs } from "@sigil/kit"
+import { type Child, renderSync, useMachine } from "sigil/dom"
+import { signal } from "sigil/signal"
+
+const disposers: Array<() => void> = []
+afterEach(() => {
+  for (const dispose of disposers.splice(0)) dispose()
+  document.body.innerHTML = ""
+})
+
+const mount = (child: () => Child) => {
+  const container = document.createElement("div")
+  document.body.append(container)
+  disposers.push(renderSync(child, container))
+  return container
+}
+
+const DialogDemo = (props: { readonly input: () => Dialog.DialogInput }) => {
+  const api = Dialog.connect(useMachine(Dialog.machine, props.input))
+  return (
+    <div>
+      <button bind={api.trigger}>Open</button>
+      <div bind={api.content}>
+        <h2 bind={api.title}>Title</h2>
+        <button bind={api.closeTrigger}>x</button>
+      </div>
+      <p id="outside">outside</p>
+    </div>
+  )
+}
+
+it.live(
+  "a dialog opens, wires ARIA, moves focus in, and Escape returns focus to the trigger",
+  () =>
+    Effect.gen(function* () {
+      const changes: Array<boolean> = []
+      const container = mount(() => (
+        <DialogDemo
+          input={() => ({ onOpenChange: (open) => changes.push(open) })}
+        />
+      ))
+      const trigger = container.querySelector<HTMLButtonElement>(
+        "[data-part=trigger]",
+      )!
+      const content = container.querySelector<HTMLElement>(
+        "[data-part=content]",
+      )!
+      expect(content.hidden).toBe(true)
+      expect(trigger.getAttribute("aria-controls")).toBe(content.id)
+      trigger.click()
+      expect(content.hidden).toBe(false)
+      expect(trigger.getAttribute("aria-expanded")).toBe("true")
+      expect(content.getAttribute("aria-labelledby")).toBe(
+        container.querySelector("h2")!.id,
+      )
+      yield* Effect.sleep(5)
+      expect(document.activeElement).toBe(
+        container.querySelector("[data-part=closeTrigger]"),
+      )
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+      yield* Effect.sleep(5)
+      expect(content.hidden).toBe(true)
+      expect(document.activeElement).toBe(trigger)
+      expect(changes).toEqual([true, false])
+    }),
+)
+
+it.live(
+  "a pointer down outside dismisses, and the listener is gone once closed",
+  () =>
+    Effect.gen(function* () {
+      const changes: Array<boolean> = []
+      const container = mount(() => (
+        <DialogDemo
+          input={() => ({
+            defaultOpen: true,
+            onOpenChange: (open) => changes.push(open),
+          })}
+        />
+      ))
+      const content = container.querySelector<HTMLElement>(
+        "[data-part=content]",
+      )!
+      expect(content.hidden).toBe(false)
+      container
+        .querySelector("#outside")!
+        .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+      yield* Effect.sleep(5)
+      expect(content.hidden).toBe(true)
+      container
+        .querySelector("#outside")!
+        .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+      yield* Effect.sleep(5)
+      expect(changes).toEqual([true, false])
+    }),
+)
+
+it.live("a controlled dialog follows its prop", () =>
+  Effect.sync(() => {
+    const open = signal(false)
+    const container = mount(() => (
+      <DialogDemo input={() => ({ open: open() })} />
+    ))
+    const content = container.querySelector<HTMLElement>("[data-part=content]")!
+    open.set(true)
+    expect(content.hidden).toBe(false)
+    open.set(false)
+    expect(content.hidden).toBe(true)
+  }),
+)
+
+it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
+  Effect.gen(function* () {
+    const values = ["one", "two", "three"] as const
+    const container = mount(() => {
+      const api = Tabs.connect(useMachine(Tabs.machine, { values }))
+      return (
+        <div bind={api.root}>
+          <div bind={api.list}>
+            {values.map((value) => (
+              <button bind={api.trigger(value)}>{value}</button>
+            ))}
+          </div>
+          {values.map((value) => (
+            <section bind={api.content(value)}>{`panel ${value}`}</section>
+          ))}
+        </div>
+      )
+    })
+    const list = container.querySelector("[role=tablist]")!
+    const tabs = Array.from(
+      container.querySelectorAll<HTMLElement>("[role=tab]"),
+    )
+    expect(tabs.map((tab) => tab.getAttribute("tabindex"))).toEqual([
+      "0",
+      "-1",
+      "-1",
+    ])
+    list.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    )
+    expect(tabs[2]!.getAttribute("aria-selected")).toBe("true")
+    expect(document.activeElement).toBe(tabs[2])
+    const panels = Array.from(
+      container.querySelectorAll<HTMLElement>("[role=tabpanel]"),
+    )
+    expect(panels.map((panel) => panel.hidden)).toEqual([true, true, false])
+    yield* Effect.void
+  }),
+)
