@@ -253,15 +253,22 @@ One Layer is the only wiring. Loaders, guards, actions, resources and machine ef
 
 ## Next steps
 
-Ordered by value for the effort.
+Ordered by value for the effort. Numbers refer to the ranked ideas in
+[solid-and-atom.md §4](research/solid-and-atom.md) and [ecosystem.md §5](research/ecosystem.md).
 
-1. **JSX expression wrapping** in a tiny Vite/oxc plugin, so `{count()}` is reactive (Solid's main ergonomic
-   win, without its template compiler).
-2. **A Query service** shared by loaders and components (`staleTime`, dedup, GC), so a route loader and a
-   component read the same cache entry; mutations invalidate by Reactivity keys.
-3. **Typed `E` at boundaries**: `errorComponent` receives the route's `E` instead of `unknown`.
-4. **Navigation API + view transitions + blocking** (`Router.blocked`-style guard as a machine).
-5. **SSR**: run the navigation fiber on the server with a memory history, serialise loader results through
-   Schema, hydrate the same match ids.
-6. **Machine hierarchy + inspector**: nested states, an `inspect` stream to a devtools panel.
-7. **Devtools/MCP** in the spirit of Effect UI: navigation log, machine transitions, loader spans.
+1. **Split `watch` into compute + apply and forbid writes inside computations** (S; Solid). `resource`
+   currently writes its result signal from inside a watcher, which re-enters the flush.
+2. **Reactivity-key invalidation** (S; Effect `Reactivity`): loaders declare keys, `action`s declare what they
+   invalidate, instead of `router.invalidate()` dropping everything. Use string keys (`"note:3"`): record
+   keys over-invalidate in effect 4.2.0.
+3. **A keyed `query`** shared by loaders and components (M; solid-router `query`, Effect UI `Query`), on the
+   router's cache and lifetimes, with `AsyncResult` entries.
+4. **Async computeds as fibers**: `computed.effect(() => Api.user(id()))` (M; Atom `makeEffect`).
+5. **Quiet refetches and typed `<Async>` boundaries** (S/M; Solid's pending rule, `AsyncResult` `E`).
+6. **Less accessor tax**: cached tagged templates with `cloneNode` (no build step), or
+   `babel-plugin-jsx-dom-expressions` targeting `sigil/dom`; plus root event delegation (M).
+7. **Optimistic overlays** owned by the action fiber, reverted on any failed `Exit` (M).
+8. **Navigation API + view transitions + blocking** (a blocker as a machine) (M).
+9. **SSR**: run the navigation fiber on the server, dehydrate loader results with Atom's `Hydration` format
+   through Schema, hydrate the same match ids (L).
+10. **Machine hierarchy + inspector + devtools/MCP**: transitions, navigations and loader spans in one log (L).
