@@ -278,6 +278,7 @@ const renderDoc = (file: string, graded = false): string => {
     }
     return `<a href="${target}"${title ? ` title="${escape(title)}"` : ""}>${text}</a>`
   }
+  let legendShown = false
   if (graded)
     renderer.table = function ({ header, rows }: Tokens.Table) {
       const first = plain(header[0]?.text ?? "")
@@ -291,9 +292,45 @@ const renderDoc = (file: string, graded = false): string => {
       })
       const tally = new Map<string, { good: number; bad: number }>()
       let counted = 0
+      // Tables without stack columns (performance.md): before/after or variant
+      // columns are graded per row, and "Build" tables per pair of rows with
+      // the same load. A vanilla column is the reference, never graded.
+      // A single "stack" column (e.g. "with @sigil/vite") has nothing to rank against.
+      if ([...groups.values()].flat().length < 2) groups.clear()
+      const contenders = header
+        .map((cell, i) => i)
+        .filter((i) => i > 0 && !/vanilla/i.test(header[i]!.text))
+      const rowWise =
+        measured &&
+        groups.size === 0 &&
+        contenders.length >= 2 &&
+        rows.every((row) =>
+          contenders.every((i) => numberOf(row[i]?.text ?? "") !== undefined),
+        )
+      if (rowWise) groups.set("row", contenders)
+      const pairGrades = new Map<string, Grade>()
+      if (measured && groups.size === 0 && first === "Build") {
+        const byLoad = new Map<string, Array<number>>()
+        rows.forEach((row, r) =>
+          byLoad.set(row[1]!.text, [...(byLoad.get(row[1]!.text) ?? []), r]),
+        )
+        for (const members of byLoad.values())
+          for (let i = 2; i < header.length; i++) {
+            const cells = members.map((r) => rows[r]![i]?.text ?? "")
+            if (cells.some((c) => numberOf(c) === undefined)) continue
+            gradeRow(cells).forEach((g, k) =>
+              pairGrades.set(`${members[k]}:${i}`, g),
+            )
+          }
+      }
+      const graded = rowWise || pairGrades.size > 0
       const body = rows
-        .map((row) => {
+        .map((row, r) => {
           const grades = new Map<number, Grade>()
+          for (let i = 0; i < row.length; i++) {
+            const g = pairGrades.get(`${r}:${i}`)
+            if (g !== undefined) grades.set(i, g)
+          }
           if (measured)
             for (const columns of groups.values()) {
               const g = gradeRow(columns.map((i) => row[i]?.text ?? ""))
@@ -337,7 +374,10 @@ const renderDoc = (file: string, graded = false): string => {
               .join(
                 "",
               )}</div><p class="legend"><span class="g-good">best, or within 10% of it</span> <span class="g-ok">in between</span> <span class="g-bad">worst</span> Lower is better for every number. Counted over the ${counted} rows below where the stacks differ.</p>`
-          : ""
+          : graded && !legendShown
+            ? ((legendShown = true),
+              `<p class="legend"><span class="g-good">best, or within 10% of it</span> <span class="g-ok">in between</span> <span class="g-bad">worst</span> Lower is better for every number; vanilla is the reference and is not ranked.</p>`)
+            : ""
       return `${scoreboard}<table>${head}<tbody>${body}</tbody></table>\n`
     }
   renderer.code = ({ text, lang }: Tokens.Code) =>
@@ -368,7 +408,10 @@ const cards = `<div class="cards">
 
 for (const file of docs) {
   const page = pageOf(file)!
-  const body = renderDoc(file, file === "docs/comparison.md")
+  const body = renderDoc(
+    file,
+    file === "docs/comparison.md" || file === "docs/performance.md",
+  )
   const title = /^# (.+)$/m.exec(read(file))?.[1] ?? "sigil"
   const html =
     file === "README.md" ? body.replace(/(<\/ul>)/, `$1\n${cards}`) : body
