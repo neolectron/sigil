@@ -1,0 +1,274 @@
+/**
+ * Builds the website (GitHub Pages) into `site/`: every doc rendered with one
+ * style, the DX page, and the same apps side by side in four stacks, read
+ * from bench/vs. `.md` links become page links; links to code go to GitHub.
+ *
+ * Usage: nix develop -c pnpm site   (then open site/index.html)
+ */
+import { marked, type Tokens } from "marked"
+
+const fs = process.getBuiltinModule("node:fs")
+const path = process.getBuiltinModule("node:path")
+
+const root = path.resolve(import.meta.dirname, "../..")
+const out = path.join(root, "site")
+const repo = "https://github.com/neolectron/sigil"
+
+/** Where a markdown file of the repo lands on the site, or undefined if it is not published. */
+const pageOf = (file: string): string | undefined => {
+  if (file === "README.md") return "index.html"
+  if (!file.startsWith("docs/") || !file.endsWith(".md")) return undefined
+  return file
+    .slice("docs/".length)
+    .replace(/(^|\/)README\.md$/, "$1index.html")
+    .replace(/\.md$/, ".html")
+}
+
+const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8")
+const list = (dir: string) =>
+  fs
+    .readdirSync(path.join(root, dir))
+    .filter((f) => f.endsWith(".md"))
+    .sort()
+    .map((f) => `${dir}/${f}`)
+
+const docs = [
+  "README.md",
+  ...list("docs"),
+  ...list("docs/guide"),
+  ...list("docs/adapters"),
+  ...list("docs/research"),
+]
+
+const nav: ReadonlyArray<readonly [string, string]> = [
+  ["index.html", "Home"],
+  ["guide/index.html", "Guide"],
+  ["comparison.html", "Comparison"],
+  ["code.html", "Code side by side"],
+  ["dx.html", "DX"],
+  ["vs-effect-ui.html", "vs effect/ui"],
+  ["performance.html", "Performance"],
+  ["effect-review.html", "Reviews"],
+  ["glossary.html", "Glossary"],
+  ["design.html", "Design"],
+]
+
+const escape = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+
+const slug = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/<[^>]+>/g, "")
+    .replace(/&[#a-z0-9]+;/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s/g, "-")
+
+const css = `
+:root { color-scheme: light dark; --bg:#fbfbfa; --fg:#1d1d1f; --muted:#6b6b70; --panel:#ffffff; --line:#e3e3e6;
+  --accent:#6d4bd8; --code:#f3f2f7;
+  --sigil:#6d4bd8; --effect-ui:#1f8a70; --react:#e0812a; --solid:#3a74c9; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141416; --fg:#ececef; --muted:#a0a0a8; --panel:#1d1d21;
+  --line:#2f2f35; --accent:#9c80ff; --code:#232329;
+  --sigil:#9c80ff; --effect-ui:#45c39f; --react:#f3a35a; --solid:#6fa2ee; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif }
+.site-nav { position:sticky; top:0; z-index:10; display:flex; gap:4px; align-items:center; overflow-x:auto;
+  padding:8px 16px; background:var(--panel); border-bottom:1px solid var(--line); white-space:nowrap }
+.site-nav .brand { font-weight:700; margin-right:12px; color:var(--accent) }
+.site-nav a { color:var(--fg); text-decoration:none; padding:4px 10px; border-radius:6px; font-size:14px }
+.site-nav a:hover, .site-nav a[aria-current] { background:var(--code) }
+.site-nav .gh { margin-left:auto }
+article { max-width:980px; margin:0 auto; padding:28px 20px 64px }
+article.wide { max-width:1500px }
+h1 { font-size:28px; line-height:1.25 } h2 { font-size:21px; margin-top:36px } h3 { font-size:17px }
+a { color:var(--accent) }
+code { font:13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background:var(--code); padding:1px 4px; border-radius:4px }
+pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow-x:auto }
+pre code { background:none; padding:0 }
+table { border-collapse:collapse; display:block; overflow-x:auto; font-size:13.5px; margin:12px 0 }
+th, td { padding:7px 10px; border:1px solid var(--line); text-align:left; vertical-align:top }
+thead th { background:var(--panel) }
+blockquote { margin:12px 0; padding:2px 14px; border-left:4px solid var(--accent); color:var(--muted) }
+.muted { color:var(--muted) }
+.cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:12px; margin:20px 0 }
+.cards a { display:block; padding:14px; background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  color:var(--fg); text-decoration:none }
+.cards a:hover { border-color:var(--accent) } .cards b { display:block; color:var(--accent) }
+.tabs { display:flex; gap:6px; flex-wrap:wrap; margin:16px 0 }
+.tabs button { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel);
+  color:var(--fg); cursor:pointer }
+.tabs button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); font-weight:600 }
+.side { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px }
+.side section { min-width:0 }
+.side h3 { margin:0 0 6px; padding-left:8px; border-left:4px solid var(--c); font-size:15px }
+.side h3 small { color:var(--muted); font-weight:400 }
+.side pre { margin:0; font-size:12px; max-height:calc(100vh - 230px); overflow:auto }
+@media (max-width:1100px) { .side { grid-template-columns:repeat(2, minmax(0, 1fr)) } }
+@media (max-width:640px) { .side { grid-template-columns:minmax(0, 1fr) } .side pre { max-height:none } }
+`
+
+const shell = (
+  page: string,
+  title: string,
+  body: string,
+  options: { readonly wide?: boolean; readonly head?: string } = {},
+) => {
+  const up = "../".repeat(page.split("/").length - 1)
+  const links = nav
+    .map(
+      ([href, label]) =>
+        `<a href="${up}${href}"${href === page ? ' aria-current="page"' : ""}>${label}</a>`,
+    )
+    .join("")
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escape(title)} · sigil</title>
+<style>${css}</style>
+${options.head ?? ""}
+</head>
+<body>
+<nav class="site-nav"><span class="brand">sigil</span>${links}<a class="gh" href="${repo}">GitHub</a></nav>
+<article${options.wide === true ? ' class="wide"' : ""}>
+${body}
+</article>
+</body>
+</html>
+`
+}
+
+/** Renders one markdown file, rewriting its relative links for the site. */
+const renderDoc = (file: string): string => {
+  const page = pageOf(file)!
+  const dir = path.posix.dirname(file)
+  const pageDir = path.posix.dirname(page)
+  const renderer = new marked.Renderer()
+  renderer.heading = function ({ tokens, depth }: Tokens.Heading) {
+    const inner = this.parser.parseInline(tokens)
+    return `<h${depth} id="${slug(inner)}">${inner}</h${depth}>\n`
+  }
+  renderer.link = function ({ href, title, tokens }: Tokens.Link) {
+    const text = this.parser.parseInline(tokens)
+    let target = href
+    if (!/^[a-z]+:|^#/.test(href)) {
+      const [file, hash] = href.split("#")
+      const resolved = path.posix.normalize(path.posix.join(dir, file!))
+      const published = file === "" ? page : pageOf(resolved)
+      target =
+        published === undefined
+          ? `${repo}/blob/main/${resolved.replace(/\/$/, "")}${hash === undefined ? "" : `#${hash}`}`
+          : `${path.posix.relative(pageDir, published) || path.posix.basename(published)}${hash === undefined ? "" : `#${hash}`}`
+    }
+    return `<a href="${target}"${title ? ` title="${escape(title)}"` : ""}>${text}</a>`
+  }
+  renderer.code = ({ text, lang }: Tokens.Code) =>
+    lang === "mermaid"
+      ? `<pre class="mermaid">${escape(text)}</pre>`
+      : `<pre><code>${escape(text)}</code></pre>`
+  return marked.parse(read(file), { renderer, gfm: true, async: false })
+}
+
+const write = (page: string, html: string) => {
+  const file = path.join(out, page)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, html)
+}
+
+fs.rmSync(out, { recursive: true, force: true })
+
+const mermaid = `<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+mermaid.initialize({ startOnLoad: true, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" })</script>`
+
+const cards = `<div class="cards">
+<a href="comparison.html"><b>Comparison</b>sigil, effect/ui, TanStack + React and Solid 2, measured on the same apps.</a>
+<a href="code.html"><b>Code side by side</b>The same counter, todo list and router app in the four stacks.</a>
+<a href="dx.html"><b>Developer experience</b>Feedback loop, error messages, observability, testability.</a>
+<a href="guide/index.html"><b>Guide</b>One short page per concept; every snippet runs as a test.</a>
+<a href="effect-review.html"><b>Adversarial reviews</b>Two reviews of how sigil uses Effect, and what was fixed.</a>
+</div>`
+
+for (const file of docs) {
+  const page = pageOf(file)!
+  const body = renderDoc(file)
+  const title = /^# (.+)$/m.exec(read(file))?.[1] ?? "sigil"
+  const html =
+    file === "README.md" ? body.replace(/(<\/ul>)/, `$1\n${cards}`) : body
+  write(
+    page,
+    shell(page, title, html, {
+      head: body.includes('class="mermaid"') ? mermaid : "",
+    }),
+  )
+}
+
+// The DX page is self-contained; give it the site's navigation bar.
+const dx = read("docs/dx.html")
+const dxNav = shell("dx.html", "", "").match(
+  /<nav class="site-nav">[\s\S]*?<\/nav>/,
+)![0]
+const navCss = (css.match(/\.site-nav[^{]*\{[^}]*\}/g) ?? []).join("\n")
+write(
+  "dx.html",
+  dx
+    .replace("</style>", `${navCss}\n</style>`)
+    .replace("<body>", `<body>\n${dxNav}`),
+)
+
+// The same apps in four stacks, read from bench/vs.
+const stacks = [
+  ["sigil", "sigil", ".sigil.ts"],
+  ["effect-ui", "effect/ui", ".effectui.ts"],
+  ["react", "TanStack Router + React", ".react.ts"],
+  ["solid", "Solid 2", ".solid.tsx"],
+] as const
+const apps = [
+  ["counter", "Counter", "A button that counts its clicks."],
+  ["todo", "Todo list + form", "A list with a form that adds items and a toggle per item."],
+  ["router", "Two routes", "A list route and an item route with typed params, a loader and links."],
+  ["granularity", "Counter beside 1000 rows", "The granularity benchmark page: one click, one text node."],
+] as const
+const panels = apps
+  .map(([app, , description], i) => {
+    const columns = stacks
+      .map(([id, label, ext]) => {
+        const file = `bench/vs/${app}${ext}`
+        const source = read(file)
+        const lines = source.trimEnd().split("\n").length
+        return `<section style="--c:var(--${id})"><h3>${label} <small>${lines} lines · <a href="${repo}/blob/main/${file}">source</a></small></h3><pre><code>${escape(source)}</code></pre></section>`
+      })
+      .join("")
+    return `<div class="panel" data-app="${app}"${i === 0 ? "" : " hidden"}><p class="muted">${description}</p><div class="side">${columns}</div></div>`
+  })
+  .join("\n")
+const buttons = apps
+  .map(
+    ([app, label], i) =>
+      `<button type="button" data-app="${app}" aria-pressed="${i === 0}">${label}</button>`,
+  )
+  .join("")
+write(
+  "code.html",
+  shell(
+    "code.html",
+    "Code side by side",
+    `<h1>The same apps, side by side</h1>
+<p class="muted">Written the idiomatic way in each stack. These are the files the <a href="comparison.html">comparison</a> measures (bundle size, startup, granularity), so they are kept compiling and running.</p>
+<div class="tabs" role="group" aria-label="App">${buttons}</div>
+${panels}
+<script>
+for (const button of document.querySelectorAll(".tabs button"))
+  button.addEventListener("click", () => {
+    for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-pressed", String(b === button))
+    for (const panel of document.querySelectorAll(".panel")) panel.hidden = panel.dataset.app !== button.dataset.app
+  })
+</script>`,
+    { wide: true },
+  ),
+)
+
+fs.writeFileSync(path.join(out, ".nojekyll"), "")
+console.log(`wrote ${docs.length + 2} pages to site/`)
