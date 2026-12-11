@@ -3,8 +3,8 @@
 A proof-of-concept Effect frontend framework:
 
 - **Fine-grained signals, no virtual DOM.** A binding updates one text node or attribute.
-- **Statecharts for component behaviour**, split from markup like zag-js / Ark UI: a machine plus `connect`
-  that returns prop bags. Effects belong to a state and are interrupted when it is left.
+- **Statecharts for component behaviour** ([effect-machine](https://github.com/cevr/effect-machine)), split from
+  markup like zag-js / Ark UI: a machine plus `connect` that returns prop bags. Effects belong to a state and are interrupted when it is left.
 - **A TanStack-style router on Effect's HttpRouter matcher**: a route tree with layouts and `<Outlet/>`,
   `beforeLoad` as middleware, loaders in parallel, Schema-typed params and search, intent preloading,
   stale-while-revalidate caching and pending UI, every navigation one interruptible fiber.
@@ -16,27 +16,45 @@ A proof-of-concept Effect frontend framework:
   (`h.ul(h.li(...))`, where `ul` only accepts `li`); JSX is optional (`@sigil/jsx`).
 
 ```ts
-const counter = signal(0)
-h.button(
-  { onClick: () => counter.update((n) => n + 1) },
-  "clicked ",
-  counter,
-  " times",
+// Fine-grained: clicking rewrites one text node, nothing else re-runs.
+const count = signal(0)
+const Counter = component(() =>
+  h.button(
+    { onClick: () => count.update((n) => n + 1) },
+    "clicked ",
+    count,
+    " times",
+  ),
 )
 
-const api = Dialog.connect(useMachine(Dialog.machine, { modal: true }))
-h.button({ bind: api.trigger }, "Open")
-h.div({ bind: api.content }, "…")
+// A component body can be an Effect. Its services become the view's type,
+// so `render` does not compile until every one of them is provided.
+const Title = component(() =>
+  Effect.gen(function* () {
+    const notes = yield* Notes
+    return h.h1(notes.title)
+  }),
+)
 
-export const noteRoute = Route.make(notesRoute, {
-  path: ":id",
+// A page only receives its own route's typed match.
+const noteRoute = Route.make(rootRoute, {
+  path: "notes/:id",
   params: { id: Schema.NumberFromString },
   loader: ({ params }) => Notes.use((notes) => notes.get(params.id)),
-  component: Route.lazy(() => import("./pages/NotePage.tsx")),
 })
+const pages = [Route.page(noteRoute, (match) => h.h1(() => match.data().title))]
+
+// The app is a Layer: closing it disposes the UI and interrupts every fiber.
+const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
+  Layer.provide(Router.layer({ root: rootRoute, pages })),
+  Layer.provide([History.layerBrowser, Notes.layer]),
+)
 ```
 
 ## Read
+
+The website, **https://neolectron.github.io/sigil/**, has all of this, with the comparisons as tables and charts
+and the same apps side by side in four stacks (built by `pnpm site`).
 
 - [docs/guide/](docs/guide/README.md): one short page per concept, with snippets that run as tests.
 - [docs/glossary.md](docs/glossary.md): the words sigil uses, in code and docs.
@@ -47,6 +65,9 @@ export const noteRoute = Route.make(notesRoute, {
 - [docs/styling.md](docs/styling.md): the examples' design system (`@sigil/design`, yumcss), build-time CSS,
   the terminal backend, sizes.
 - [docs/vs-effect-ui.md](docs/vs-effect-ui.md): sigil and effect/ui measured on the same apps.
+- [docs/dx.md](docs/dx.md): developer experience in four stacks: feedback loop, errors, observability.
+- [docs/effect-review.md](docs/effect-review.md), [docs/tim-review.md](docs/tim-review.md): two adversarial reviews
+  of how sigil uses Effect, and what was fixed.
 - [docs/performance.md](docs/performance.md): DOM and bundle benchmarks, what was optimised.
 - [docs/findings.md](docs/findings.md): running log of what we learned.
 - [docs/research/](docs/research/): the research behind it, with source references.
@@ -55,7 +76,7 @@ export const noteRoute = Route.make(notesRoute, {
 
 | Path                         | What                                                                         |
 | ---------------------------- | ---------------------------------------------------------------------------- |
-| `packages/sigil/src/signal`  | signal graph, owners, context; `resource`, `action`, `fork` (Effect ↔ owner) |
+| `packages/sigil/src/signal`  | signal graph and owners; `resource`, `action`, `fromStream` (Effects)        |
 | `packages/sigil/src/dom`     | DOM host, typed `h` builder, `render` (requires the view's services)         |
 | `packages/sigil/src/machine` | `useMachine` for effect-machine actors, `Handle`, `Elements`, `anatomy`      |
 | `packages/sigil/src/router`  | `Route`, `Route.page`, `Router`, `History`, `Link`, `Outlet`                 |

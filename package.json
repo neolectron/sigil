@@ -14,7 +14,8 @@
     "bench:dom": "node bench/run.ts",
     "check:docs": "node scripts/check-docs.mjs",
     "dx": "node scripts/dx/render.ts",
-    "size": "node bench/size/measure.ts"
+    "size": "node bench/size/measure.ts",
+    "site": "node scripts/site/build.ts"
   },
   "devDependencies": {
     "@effect/tsgo": "0.70.0",
@@ -35,6 +36,7 @@
     "effect": "4.2.0",
     "effect-machine": "0.32.2",
     "happy-dom": "21.0.4",
+    "marked": "18.4.1",
     "oxlint": "1.93.0",
     "playwright-core": "1.57.0",
     "prettier": "3.10.1",
