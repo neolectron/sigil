@@ -9,14 +9,14 @@ const Card = (title: string) =>
 ```
 
 ```ts snippets/hosts.test.ts
-expect(yield * renderToString(Card("Hosts"))).toBe(
+expect(yield* renderToString(Card("Hosts"))).toBe(
   '<article class="card"><h2>Hosts</h2><p>Same view, any host.</p></article>',
 )
 ```
 
 ```ts snippets/hosts.test.ts
 const title = signal("first")
-const root = yield * renderTree(h.h1(title))
+const root = yield* renderTree(h.h1(title))
 
 title.set("second")
 

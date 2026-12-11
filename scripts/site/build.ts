@@ -6,6 +6,7 @@
  * Usage: nix develop -c pnpm site   (then open site/index.html)
  */
 import { marked, type Tokens } from "marked"
+import { createHighlighter } from "shiki"
 
 const fs = process.getBuiltinModule("node:fs")
 const path = process.getBuiltinModule("node:path")
@@ -23,6 +24,33 @@ const pageOf = (file: string): string | undefined => {
     .replace(/(^|\/)README\.md$/, "$1index.html")
     .replace(/\.md$/, ".html")
 }
+
+/**
+ * Syntax colours are computed here, at build time, with Shiki (VS Code's
+ * grammars): pages ship coloured spans and no highlighting JavaScript. Both
+ * themes are emitted as CSS variables; `prefers-color-scheme` picks one.
+ */
+const languages = [
+  "ts",
+  "tsx",
+  "js",
+  "jsx",
+  "sh",
+  "json",
+  "yaml",
+  "html",
+  "css",
+]
+const highlighter = await createHighlighter({
+  themes: ["github-light", "github-dark"],
+  langs: languages,
+})
+const highlight = (code: string, lang: string | undefined): string =>
+  highlighter.codeToHtml(code, {
+    lang: lang !== undefined && languages.includes(lang) ? lang : "text",
+    themes: { light: "github-light", dark: "github-dark" },
+    defaultColor: false,
+  })
 
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8")
 const list = (dir: string) =>
@@ -86,6 +114,8 @@ h1 { font-size:28px; line-height:1.25 } h2 { font-size:21px; margin-top:36px } h
 a { color:var(--accent) }
 code { font:13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background:var(--code); padding:1px 4px; border-radius:4px }
 pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow-x:auto }
+.shiki, .shiki span { color:var(--shiki-light) }
+@media (prefers-color-scheme: dark) { .shiki, .shiki span { color:var(--shiki-dark) } }
 pre code { background:none; padding:0 }
 table { border-collapse:collapse; display:block; overflow-x:auto; font-size:13.5px; margin:12px 0 }
 th, td { padding:7px 10px; border:1px solid var(--line); text-align:left; vertical-align:top }
@@ -168,7 +198,7 @@ const renderDoc = (file: string): string => {
   renderer.code = ({ text, lang }: Tokens.Code) =>
     lang === "mermaid"
       ? `<pre class="mermaid">${escape(text)}</pre>`
-      : `<pre><code>${escape(text)}</code></pre>`
+      : highlight(text, lang?.split(/\s/)[0])
   return marked.parse(read(file), { renderer, gfm: true, async: false })
 }
 
@@ -227,9 +257,21 @@ const stacks = [
 ] as const
 const apps = [
   ["counter", "Counter", "A button that counts its clicks."],
-  ["todo", "Todo list + form", "A list with a form that adds items and a toggle per item."],
-  ["router", "Two routes", "A list route and an item route with typed params, a loader and links."],
-  ["granularity", "Counter beside 1000 rows", "The granularity benchmark page: one click, one text node."],
+  [
+    "todo",
+    "Todo list + form",
+    "A list with a form that adds items and a toggle per item.",
+  ],
+  [
+    "router",
+    "Two routes",
+    "A list route and an item route with typed params, a loader and links.",
+  ],
+  [
+    "granularity",
+    "Counter beside 1000 rows",
+    "The granularity benchmark page: one click, one text node.",
+  ],
 ] as const
 const panels = apps
   .map(([app, , description], i) => {
@@ -238,7 +280,7 @@ const panels = apps
         const file = `bench/vs/${app}${ext}`
         const source = read(file)
         const lines = source.trimEnd().split("\n").length
-        return `<section style="--c:var(--${id})"><h3>${label} <small>${lines} lines · <a href="${repo}/blob/main/${file}">source</a></small></h3><pre><code>${escape(source)}</code></pre></section>`
+        return `<section style="--c:var(--${id})"><h3>${label} <small>${lines} lines · <a href="${repo}/blob/main/${file}">source</a></small></h3>${highlight(source, ext.endsWith(".tsx") ? "tsx" : "ts")}</section>`
       })
       .join("")
     return `<div class="panel" data-app="${app}"${i === 0 ? "" : " hidden"}><p class="muted">${description}</p><div class="side">${columns}</div></div>`

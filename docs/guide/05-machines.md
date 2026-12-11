@@ -41,7 +41,7 @@ lookup of this actor's parts, so focus and dismissal code stays independent of t
 Transition paths are checked without running any work:
 
 ```ts snippets/machines.test.ts
-const result = yield * simulate(timer, [TimerEvent.Start, TimerEvent.Stop])
+const result = yield* simulate(timer, [TimerEvent.Start, TimerEvent.Stop])
 assert.deepStrictEqual(
   result.states.map((state) => state._tag),
   ["Idle", "Running", "Idle"],
@@ -51,10 +51,10 @@ assert.deepStrictEqual(
 An **actor** is a running machine. Timeouts are tested with `TestClock`:
 
 ```ts snippets/machines.test.ts
-const actor = yield * Machine.spawn(timer)
-yield * actor.start
-yield * actor.call(TimerEvent.Start)
-yield * TestClock.adjust(499)
+const actor = yield* Machine.spawn(timer)
+yield* actor.start
+yield* actor.call(TimerEvent.Start)
+yield* TestClock.adjust(499)
 assert.isTrue(actor.client.matches("Running"))
 ```
 
@@ -77,7 +77,7 @@ own `Elements`, mirrors its state into a signal, and stops it when the component
 other services become the component's, so `render` requires them. `bind` spreads part props:
 
 ```ts snippets/machines.test.ts
-const api = connect(yield * useMachine(timer, { name: "timer" }))
+const api = connect(yield* useMachine(timer, { name: "timer" }))
 return h.div({ bind: api.root }, h.button({ bind: api.toggle }, "toggle"))
 ```
 
@@ -88,7 +88,7 @@ options service, and `setup(input)`, which every renderer's `useMachine` takes:
 
 ```ts
 const dialog = Dialog.setup({ autoCloseMs: 10_000 })
-const api = Dialog.connect(yield * useMachine(Dialog.machine, dialog), dialog)
+const api = Dialog.connect(yield* useMachine(Dialog.machine, dialog), dialog)
 ```
 
 A controlled prop is an event: send `Dialog.follow(open)` when your `open` prop changes. The same `connect`

@@ -103,7 +103,7 @@ export class Router extends Context.Service<
 >()("sigil/router/Router") {}
 
 // a page
-const router = yield * Router
+const router = yield* Router
 ```
 
 `RouterView` becomes `provideService(Router, router)(Outlet())`. Outlet depth becomes a `Context.Reference`
@@ -127,9 +127,9 @@ const cache =
     lookup: ([route, id, args]: Key) =>
       Effect.map(loader(route, args), (data) => ({ data, at: now() })),
   })
-const entry = yield * Cache.get(cache, key)
+const entry = yield* Cache.get(cache, key)
 if (age(entry) >= staleTime)
-  yield * Effect.forkIn(Cache.refresh(cache, key), scope) // stale-while-revalidate
+  yield* Effect.forkIn(Cache.refresh(cache, key), scope) // stale-while-revalidate
 ```
 
 The key should be a `Data.struct`, not a `JSON.stringify` string (`router.ts:298`). Gain: about 70

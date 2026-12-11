@@ -37,7 +37,7 @@ while closing `render`'s Scope waits until every finalizer and fiber below it (`
 `Effect.forkScoped`, machines) has stopped:
 
 ```ts snippets/effects.test.ts
-yield * render(Greeting({ name }), container)
+yield* render(Greeting({ name }), container)
 ```
 
 `renderUnsafe` takes only views that need no service; giving it `Greeting()` is a type error.

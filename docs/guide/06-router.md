@@ -70,7 +70,7 @@ const router =
 const container = document.createElement("div")
 yield *
   render(RouterView(), container).pipe(Effect.provideService(Router, router))
-yield * router.settled
+yield* router.settled
 ```
 
 Every fiber the router starts (navigations, loaders, preloads, background revalidations) runs with those
