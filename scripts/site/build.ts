@@ -122,6 +122,17 @@ th, td { padding:7px 10px; border:1px solid var(--line); text-align:left; vertic
 thead th { background:var(--panel) }
 blockquote { margin:12px 0; padding:2px 14px; border-left:4px solid var(--accent); color:var(--muted) }
 .muted { color:var(--muted) }
+:root { --good:#d9f2e1; --good-fg:#11633a; --ok:#fbf1d4; --ok-fg:#7a5a00; --bad:#fbe0df; --bad-fg:#9d2620 }
+@media (prefers-color-scheme: dark) { :root { --good:#16382a; --good-fg:#8fe0b2; --ok:#3a3114; --ok-fg:#f0d27a;
+  --bad:#43201f; --bad-fg:#ffaaa3 } }
+.g-good { background:var(--good); color:var(--good-fg) } .g-ok { background:var(--ok); color:var(--ok-fg) }
+.g-bad { background:var(--bad); color:var(--bad-fg) }
+.tally { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin:16px 0 8px }
+.tally div { background:var(--panel); border:1px solid var(--line); border-top:4px solid var(--c); border-radius:10px; padding:10px 12px }
+.tally strong { display:block; font-size:16px } .tally .win { color:var(--good-fg); font-weight:600 }
+.tally .lose { color:var(--bad-fg); font-weight:600 }
+.legend { font-size:13px; color:var(--muted) } .legend span { padding:2px 8px; border-radius:6px; margin-right:4px }
+@media (max-width:700px) { .tally { grid-template-columns:repeat(2, minmax(0,1fr)) } }
 .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:12px; margin:20px 0 }
 .cards a { display:block; padding:14px; background:var(--panel); border:1px solid var(--line); border-radius:10px;
   color:var(--fg); text-decoration:none }
@@ -171,8 +182,58 @@ ${body}
 `
 }
 
+/**
+ * Grading for comparison tables: every stack column of a measured row gets
+ * good (best, or within 10% of it: smaller gaps are noise), bad (worst) or
+ * ok. Numbers are lower-is-better (ms, kB, MB, lines, re-runs); a range
+ * counts as its midpoint. Text cells are graded by what they say.
+ */
+type Grade = "good" | "ok" | "bad" | "none"
+const stackOf = (header: string): string | undefined =>
+  /sigil/i.test(header)
+    ? "sigil"
+    : /effect\/ui/i.test(header)
+      ? "effect-ui"
+      : /react/i.test(header)
+        ? "react"
+        : /solid/i.test(header)
+          ? "solid"
+          : undefined
+const plain = (text: string) => text.replace(/[*`]/g, "").trim()
+const numberOf = (text: string): number | undefined => {
+  const match =
+    /(\d{1,3}(?: \d{3})+|\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?/.exec(
+      plain(text),
+    )
+  if (match === null) return undefined
+  const low = Number(match[1]!.replace(/ /g, ""))
+  return match[2] === undefined ? low : (low + Number(match[2])) / 2
+}
+const wordGrade = (text: string): Grade => {
+  const t = plain(text).toLowerCase()
+  const good = /\b(caught|prevented|fetches)\b/.test(t)
+  const bad = /\b(compiles|nothing|throws|undefined)\b/.test(t)
+  return good && bad ? "ok" : good ? "good" : bad ? "bad" : "none"
+}
+const gradeRow = (cells: ReadonlyArray<string>): Array<Grade> => {
+  const numbers = cells.map(numberOf)
+  if (numbers.some((n) => n === undefined)) return cells.map(wordGrade)
+  const values = numbers as Array<number>
+  const best = Math.min(...values)
+  const worst = Math.max(...values)
+  return values.map((v) =>
+    v <= best * 1.1 + 1e-9 ? "good" : v === worst ? "bad" : "ok",
+  )
+}
+const stackLabels: Record<string, string> = {
+  sigil: "sigil",
+  "effect-ui": "effect/ui",
+  react: "TanStack + React",
+  solid: "Solid 2",
+}
+
 /** Renders one markdown file, rewriting its relative links for the site. */
-const renderDoc = (file: string): string => {
+const renderDoc = (file: string, graded = false): string => {
   const page = pageOf(file)!
   const dir = path.posix.dirname(file)
   const pageDir = path.posix.dirname(page)
@@ -195,6 +256,67 @@ const renderDoc = (file: string): string => {
     }
     return `<a href="${target}"${title ? ` title="${escape(title)}"` : ""}>${text}</a>`
   }
+  if (graded)
+    renderer.table = function ({ header, rows }: Tokens.Table) {
+      const first = plain(header[0]?.text ?? "")
+      const measured = !/not measured|^from$|^document$/i.test(first)
+      // Stack columns, grouped so that e.g. the "×4 CPU" columns are graded among themselves.
+      const groups = new Map<string, Array<number>>()
+      header.forEach((cell, i) => {
+        if (i === 0 || stackOf(cell.text) === undefined) return
+        const key = /×/.test(cell.text) ? "x" : "base"
+        groups.set(key, [...(groups.get(key) ?? []), i])
+      })
+      const tally = new Map<string, { good: number; bad: number }>()
+      let counted = 0
+      const body = rows
+        .map((row) => {
+          const grades = new Map<number, Grade>()
+          if (measured)
+            for (const columns of groups.values()) {
+              const g = gradeRow(columns.map((i) => row[i]?.text ?? ""))
+              columns.forEach((i, k) => grades.set(i, g[k]!))
+            }
+          const distinct = new Set(
+            [...grades]
+              .filter(([i]) => !/×/.test(header[i]!.text))
+              .map(([, g]) => g),
+          )
+          if (distinct.size > 1) counted++
+          return `<tr>${row
+            .map((cell, i) => {
+              const grade = grades.get(i) ?? "none"
+              const stack = stackOf(header[i]!.text)
+              if (
+                stack !== undefined &&
+                grade !== "none" &&
+                !/×/.test(header[i]!.text)
+              ) {
+                const t = tally.get(stack) ?? { good: 0, bad: 0 }
+                if (grade === "good") t.good++
+                if (grade === "bad") t.bad++
+                tally.set(stack, t)
+              }
+              const tag = i === 0 ? "th" : "td"
+              return `<${tag}${grade === "none" ? "" : ` class="g-${grade}"`}>${this.parser.parseInline(cell.tokens)}</${tag}>`
+            })
+            .join("")}</tr>`
+        })
+        .join("\n")
+      const head = `<thead><tr>${header.map((cell) => `<th>${this.parser.parseInline(cell.tokens)}</th>`).join("")}</tr></thead>`
+      const scoreboard =
+        first === "Metric" && tally.size > 0
+          ? `<div class="tally">${[...tally]
+              .map(
+                ([stack, t]) =>
+                  `<div style="--c:var(--${stack})"><strong>${stackLabels[stack]}</strong><span class="win">${t.good} best</span> · <span class="lose">${t.bad} worst</span></div>`,
+              )
+              .join(
+                "",
+              )}</div><p class="legend"><span class="g-good">best, or within 10% of it</span> <span class="g-ok">in between</span> <span class="g-bad">worst</span> Lower is better for every number. Counted over the ${counted} rows below where the stacks differ.</p>`
+          : ""
+      return `${scoreboard}<table>${head}<tbody>${body}</tbody></table>\n`
+    }
   renderer.code = ({ text, lang }: Tokens.Code) =>
     lang === "mermaid"
       ? `<pre class="mermaid">${escape(text)}</pre>`
@@ -223,7 +345,7 @@ const cards = `<div class="cards">
 
 for (const file of docs) {
   const page = pageOf(file)!
-  const body = renderDoc(file)
+  const body = renderDoc(file, file === "docs/comparison.md")
   const title = /^# (.+)$/m.exec(read(file))?.[1] ?? "sigil"
   const html =
     file === "README.md" ? body.replace(/(<\/ul>)/, `$1\n${cards}`) : body
