@@ -2,17 +2,16 @@ import {
   Cause,
   Duration,
   Effect,
-  Exit,
-  Fiber,
   Option,
   Ref,
   Schema,
+  type Scope,
   Stream,
 } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { type Accessor, onCleanup, signal } from "../signal/core.ts"
+import { type Accessor, signal } from "../signal/core.ts"
 
 /**
  * Server-sent events, decoded with a Schema, as an Effect Stream or a signal.
@@ -21,9 +20,11 @@ import { type Accessor, onCleanup, signal } from "../signal/core.ts"
  * `EventSource`: events are typed, a decode error is a typed failure, the
  * connection is a fiber that the owner interrupts, it runs in Node and in
  * tests, and requests can carry headers. Reconnection follows `EventSource`:
- * after the server closes the stream or a network error, it waits the last
- * `retry:` delay and reconnects with `Last-Event-ID`. A decode error is not
- * retried: the same data would fail again.
+ * after the server closes the stream, it waits the last `retry:` delay and
+ * reconnects with `Last-Event-ID`. A network error or a non-2xx response
+ * doubles that delay for each failure in a row (at most 30 seconds) until a
+ * connection succeeds. A decode error is not retried: the same data would
+ * fail again.
  */
 
 export interface ServerEvent<A> {
@@ -61,6 +62,8 @@ export const events = <A, R>(
       const delay = yield* Ref.make(
         Duration.fromInputUnsafe(options.retry ?? "1 second"),
       )
+      const failures = yield* Ref.make(0)
+      const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient)
       const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
       const connection = Stream.unwrap(
         Effect.gen(function* () {
@@ -74,7 +77,11 @@ export const events = <A, R>(
           let parsed: Array<Sse.AnyEvent> = []
           const parser = Sse.makeParser((event) => parsed.push(event))
           // HttpClientResponse.stream keeps the response open while the body is read.
-          return HttpClientResponse.stream(HttpClient.execute(request)).pipe(
+          return HttpClientResponse.stream(
+            client
+              .execute(request)
+              .pipe(Effect.tap(() => Ref.set(failures, 0))),
+          ).pipe(
             Stream.decodeText,
             Stream.mapEffect((chunk) =>
               Effect.gen(function* () {
@@ -110,11 +117,23 @@ export const events = <A, R>(
         Stream.catchTag(["HttpClientError", "SseError"], (error) =>
           Stream.fromEffect(
             Effect.logDebug("sigil/sse: connection lost, reconnecting", error),
-          ).pipe(Stream.drain),
+          ).pipe(
+            Stream.drain,
+            Stream.ensuring(Ref.update(failures, (n) => n + 1)),
+          ),
         ),
       )
       const wait = Stream.fromEffect(
-        Effect.flatMap(Ref.get(delay), Effect.sleep),
+        Effect.gen(function* () {
+          const base = yield* Ref.get(delay)
+          const failed = yield* Ref.get(failures)
+          yield* Effect.sleep(
+            Duration.min(
+              Duration.times(base, 2 ** Math.max(0, Math.min(failed, 16) - 1)),
+              Duration.seconds(30),
+            ),
+          )
+        }),
       ).pipe(Stream.drain)
       return Stream.concat(connection, wait).pipe(Stream.forever)
     }),
@@ -133,28 +152,27 @@ export const sse = <A, R>(
 ): Effect.Effect<
   Accessor<AsyncResult.AsyncResult<A, Schema.SchemaError>>,
   never,
-  HttpClient.HttpClient | R
+  HttpClient.HttpClient | R | Scope.Scope
 > =>
-  Effect.map(Effect.context<HttpClient.HttpClient | R>(), (context) => {
+  Effect.gen(function* () {
     const value = signal<AsyncResult.AsyncResult<A, Schema.SchemaError>>(
       AsyncResult.initial(true),
     )
-    const fiber = Effect.runForkWith(context)(
-      Stream.runForEach(events(url, schema, options), (event) =>
-        Effect.sync(() => value.set(AsyncResult.success(event.data))),
+    yield* Stream.runForEach(events(url, schema, options), (event) =>
+      Effect.sync(() => value.set(AsyncResult.success(event.data))),
+    ).pipe(
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) =>
+          Effect.sync(() =>
+            value.set(
+              AsyncResult.failureWithPrevious(cause, {
+                previous: Option.some(value.peek()),
+              }),
+            ),
+          ),
       ),
+      Effect.forkScoped,
     )
-    fiber.addObserver((exit) => {
-      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-        value.set(
-          AsyncResult.failureWithPrevious(exit.cause, {
-            previous: Option.some(value.peek()),
-          }),
-        )
-      }
-    })
-    onCleanup(() => {
-      Effect.runFork(Fiber.interrupt(fiber))
-    })
     return value as Accessor<AsyncResult.AsyncResult<A, Schema.SchemaError>>
   })

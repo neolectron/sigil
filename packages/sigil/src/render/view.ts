@@ -275,14 +275,14 @@ export type TagOf<V> = V extends View<infer T, unknown> ? T : string
 const isEffect = (u: unknown): u is Effect.Effect<Child, never, never> =>
   typeof u === "object" && u !== null && "~effect/Effect" in u
 
-/** Runs a component body that is an Effect, under the Effect runtime `render` installed. */
-const runBody = (body: Effect.Effect<Child, never, never>): Child => {
+/** Runs a component body that is an Effect, under the Effect runtime `render` installed, and builds its view. */
+const runBody = (body: Effect.Effect<Child, never, never>): Array<HostNode> => {
   const runtime = inject(RuntimeKey)
   if (runtime === null)
     throw new Error(
       "sigil: this component's body is an Effect, so it needs an Effect runtime: render the app with `render` or `mount` (scoped Effects) instead of `renderUnsafe`",
     )
-  return runtime.runBody(body)
+  return runtime.runBody(body, (child) => nodes(child))
 }
 
 /**
@@ -314,7 +314,7 @@ export function component(
     view(() =>
       untrack(() => {
         const out = fn(...args)
-        return nodes(isEffect(out) ? runBody(out) : (out as Child))
+        return isEffect(out) ? runBody(out) : nodes(out as Child)
       }),
     )
 }

@@ -68,3 +68,33 @@ it.live("useMachine ties an actor to its owner and mirrors its state", () =>
     expect(log).toEqual(["on lamp:bulb", "interrupted"])
   }),
 )
+
+const Door = component(() =>
+  Effect.gen(function* () {
+    const handle = yield* useMachine(
+      Machine.make({
+        state: LampState,
+        event: LampEvent,
+        initial: LampState.On({ since: 0 }),
+      }).spawn(LampState.On, () =>
+        Effect.never.pipe(
+          Effect.onInterrupt(() =>
+            Effect.sleep(20).pipe(
+              Effect.andThen(Effect.sync(() => log.push("state work stopped"))),
+            ),
+          ),
+        ),
+      ),
+    )
+    return h.p(() => handle.state()._tag)
+  }),
+)
+
+it.live("closing the render Scope waits for the actor's state work", () =>
+  Effect.gen(function* () {
+    log.length = 0
+    yield* Effect.scoped(render(Door(), document.createElement("div")))
+    log.push("render Scope closed")
+    expect(log).toEqual(["state work stopped", "render Scope closed"])
+  }),
+)

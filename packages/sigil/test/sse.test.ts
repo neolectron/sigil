@@ -16,7 +16,7 @@ interface Connection {
 }
 
 /** An HttpClient whose responses are text/event-stream bodies the test writes to. */
-const fakeServer = () => {
+const fakeServer = (status = 200) => {
   const connections: Array<Connection> = []
   const client = HttpClient.make((request, _url, abort) =>
     Effect.sync(() => {
@@ -39,6 +39,7 @@ const fakeServer = () => {
       return HttpClientResponse.fromWeb(
         request,
         new Response(body, {
+          status,
           headers: { "content-type": "text/event-stream" },
         }),
       )
@@ -165,4 +166,30 @@ it.live("removing the view closes the connection", () =>
     yield* Effect.sleep(5)
     assert.isTrue(server.connections[0]!.aborted)
   }),
+)
+
+it.effect("a server error is retried with a growing delay", () =>
+  Effect.gen(function* () {
+    const server = fakeServer(503)
+    yield* Stream.runDrain(events("/prices", Price)).pipe(
+      Effect.provideService(HttpClient.HttpClient, server.client),
+      Effect.forkScoped,
+    )
+    let closed = 0
+    const closeEach = Effect.sync(() => {
+      for (; closed < server.connections.length; closed++)
+        server.connections[closed]!.close()
+    })
+    yield* TestClock.adjust(0)
+    yield* closeEach
+    assert.strictEqual(server.connections.length, 1)
+    yield* TestClock.adjust(1000)
+    yield* closeEach
+    assert.strictEqual(server.connections.length, 2)
+    yield* TestClock.adjust(1000)
+    yield* closeEach
+    assert.strictEqual(server.connections.length, 2)
+    yield* TestClock.adjust(1000)
+    assert.strictEqual(server.connections.length, 3)
+  }).pipe(Effect.scoped),
 )

@@ -1,4 +1,11 @@
-import { Data, type Effect, Option, Schema, type Scope } from "effect"
+import {
+  type Cause,
+  Data,
+  type Effect,
+  Option,
+  Schema,
+  type Scope,
+} from "effect"
 import type { Accessor } from "../signal/core.ts"
 import type {
   Child,
@@ -16,13 +23,13 @@ import type {
  * HttpRouter uses on the server.
  */
 
-/** Thrown from `beforeLoad` or `loader` to send the user elsewhere. */
+/** The failure of a `beforeLoad` or `loader` that sends the user elsewhere; found by its tag. */
 export class Redirect extends Data.TaggedError("Redirect")<{
   readonly href: string
   readonly replace: boolean
 }> {}
 
-/** Thrown from `beforeLoad` or `loader` to render the nearest `notFound`. */
+/** The failure of a `beforeLoad` or `loader` that renders the nearest `notFound`; found by its tag. */
 export class NotFound extends Data.TaggedError("NotFound")<{
   readonly message: string
 }> {}
@@ -93,9 +100,13 @@ export interface RouteOptions<Params, Search, Deps, Ctx, Own, Data, E, R> {
   ) => Effect.Effect<Data, E | Redirect | NotFound, R>
   /** Shown when the loader takes longer than `pendingMs`. Inherited from the parent. */
   readonly pendingComponent?: Component
-  /** Shown when this route or a child fails. */
+  /**
+   * Shown when this route or a child fails. `cause` keeps the typed failure
+   * (`Cause.findErrorOption`) apart from defects (`Cause.hasDies`); its error
+   * type is `unknown` because a child route's errors reach it too.
+   */
   readonly errorComponent?: (props: {
-    readonly error: unknown
+    readonly cause: Cause.Cause<unknown>
     readonly reset: () => void
   }) => FallbackChild
   /** Shown when a `NotFound` is thrown here or below, or no child matches. */
@@ -127,6 +138,10 @@ export interface AnyRoute {
   readonly decodeParams: (
     raw: Record<string, string | undefined>,
   ) => Option.Option<Record<string, unknown>>
+  /** The URL form of decoded params, through each route's param Schemas. */
+  readonly encodeParams: (
+    params: Record<string, unknown>,
+  ) => Record<string, unknown>
   readonly decodeSearch: (
     raw: Record<string, unknown>,
   ) => Record<string, unknown>
@@ -275,12 +290,15 @@ const makeSearchCodec = (fields: StructFields | undefined) => {
     }
   }
   const perField = Object.entries(fields).map(([key, schema]) => {
-    const struct = Schema.Struct({ [key]: schema })
-    const decode = Schema.decodeUnknownOption(
-      struct as unknown as Schema.Codec<Record<string, unknown>, unknown>,
-    )
+    const struct = Schema.Struct({ [key]: schema }) as unknown as Schema.Codec<
+      Record<string, unknown>,
+      Record<string, unknown>
+    >
+    const decode = Schema.decodeUnknownOption(struct)
+    const encode = Schema.encodeUnknownOption(struct)
     const fallback = decode({})
-    return { key, decode, fallback }
+    const encodedDefault = Option.flatMap(fallback, encode)
+    return { key, decode, encode, fallback, encodedDefault }
   })
   return {
     decode: (raw: Record<string, unknown>) => {
@@ -295,11 +313,13 @@ const makeSearchCodec = (fields: StructFields | undefined) => {
     },
     encode: (search: Record<string, unknown>) => {
       const out: Record<string, unknown> = {}
-      for (const { key, fallback } of perField) {
-        const value = search[key]
-        if (value === undefined) continue
-        const defaultValue = Option.isSome(fallback)
-          ? fallback.value[key]
+      for (const { key, encode, encodedDefault } of perField) {
+        if (search[key] === undefined) continue
+        const encoded = encode({ [key]: search[key] })
+        if (Option.isNone(encoded) || !(key in encoded.value)) continue
+        const value = encoded.value[key]
+        const defaultValue = Option.isSome(encodedDefault)
+          ? encodedDefault.value[key]
           : undefined
         if (
           defaultValue !== undefined &&
@@ -322,15 +342,21 @@ const build = (
 ): AnyRoute => {
   const fullPath =
     parent === undefined ? "/" : joinPath(parent.fullPath, options.path)
-  const ownParams =
+  const paramsCodec =
     options.params === undefined
       ? undefined
-      : Schema.decodeUnknownOption(
-          Schema.Struct(options.params) as unknown as Schema.Codec<
-            Record<string, unknown>,
-            unknown
-          >,
-        )
+      : (Schema.Struct(options.params) as unknown as Schema.Codec<
+          Record<string, unknown>,
+          Record<string, unknown>
+        >)
+  const ownParams =
+    paramsCodec === undefined
+      ? undefined
+      : Schema.decodeUnknownOption(paramsCodec)
+  const encodeOwnParams =
+    paramsCodec === undefined
+      ? undefined
+      : Schema.encodeUnknownOption(paramsCodec)
   const search = makeSearchCodec(options.search)
   const route: AnyRoute & { href: (options?: HrefOptions) => string } = {
     id: id ?? (parent === undefined ? "__root__" : `${fullPath}#${++routeIds}`),
@@ -346,6 +372,13 @@ const build = (
       if (ownParams === undefined) return inherited
       const own = ownParams(raw)
       return Option.map(own, (value) => ({ ...inherited.value, ...value }))
+    },
+    encodeParams: (params) => {
+      const inherited =
+        parent === undefined ? params : parent.encodeParams(params)
+      if (encodeOwnParams === undefined) return inherited
+      const own = encodeOwnParams(params)
+      return Option.isSome(own) ? { ...inherited, ...own.value } : inherited
     },
     decodeSearch: (raw) => ({
       ...parent?.decodeSearch(raw),
@@ -367,12 +400,12 @@ interface HrefOptions {
   readonly hash?: string | undefined
 }
 
-/** Fills `:param` and `*` segments and appends the encoded search. */
+/** Fills `:param` and `*` segments with the params encoded by their Schemas, and appends the encoded search. */
 export const printHref = (
   route: AnyRoute,
   options: HrefOptions = {},
 ): string => {
-  const params = options.params ?? {}
+  const params = route.encodeParams(options.params ?? {})
   const pathname = route.fullPath.replace(
     /:([A-Za-z0-9_]+)|\*/g,
     (match, name: string | undefined) => {

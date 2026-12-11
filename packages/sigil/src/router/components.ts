@@ -1,4 +1,4 @@
-import type { Scope } from "effect"
+import { Cause, type Scope } from "effect"
 import {
   type Accessor,
   computed,
@@ -83,11 +83,11 @@ const renderMatch =
         }
         if (status === "error") {
           const ErrorComponent = nearest(match.route, "errorComponent")
-          const error = match.error.peek()
+          const cause = match.cause.peek() ?? Cause.empty
           return nodes(
             ErrorComponent === undefined
-              ? `Error: ${String(error)}`
-              : ErrorComponent({ error, reset: () => router.invalidate() }),
+              ? `Error: ${String(Cause.squash(cause))}`
+              : ErrorComponent({ cause, reset: () => router.invalidate() }),
           )
         }
         return nodes(() => {

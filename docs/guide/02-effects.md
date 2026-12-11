@@ -31,7 +31,10 @@ Values are `AsyncResult`s from `effect/reactivity`:
 ```
 
 Rendering is an Effect too. `render` requires the services of every component below, provides them to their
-bodies, and disposes the view when the Scope closes:
+bodies, and disposes the view when the Scope closes. Each component's Scope is a child of its parent
+component's, and the top one of `render`'s: removing a component closes its Scope without making the UI wait,
+while closing `render`'s Scope waits until every finalizer and fiber below it (`resource`, `action`,
+`Effect.forkScoped`, machines) has stopped:
 
 ```ts snippets/effects.test.ts
 yield * render(Greeting({ name }), container)

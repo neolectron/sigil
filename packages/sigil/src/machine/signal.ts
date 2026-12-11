@@ -1,6 +1,6 @@
-import { Context, Effect } from "effect"
+import { Context, Effect, type Scope } from "effect"
 import { Machine as EffectMachine, type MachineType } from "effect-machine"
-import { onCleanup, signal } from "../signal/core.ts"
+import { signal } from "../signal/core.ts"
 import { Elements, type Handle, makeElements, type Tagged } from "./machine.ts"
 
 /** Any effect-machine machine with states `S`, events `E`, services `R` and input `I`. */
@@ -33,10 +33,10 @@ export interface UseMachineOptions<I, P = never> {
  * zag's `useMachine`; yield it in a component body. The actor runs with the
  * component's services, its own `Elements` and `options.provide`, so the
  * machine's other services become the component's. Its state is mirrored
- * into a signal; it is stopped when the component is removed. Stopping is
- * asynchronous in effect-machine: the current state's work is interrupted a
- * moment later. Sending from an event handler is processed before `send`
- * returns.
+ * into a signal. It belongs to the component's Scope: removing the
+ * component stops it, and closing the render's Scope waits until the current
+ * state's work has been interrupted. Sending from an event handler is
+ * processed before `send` returns.
  */
 export const useMachine = <
   S extends Tagged,
@@ -47,12 +47,14 @@ export const useMachine = <
 >(
   machine: AnyMachine<S, E, R, I>,
   options: UseMachineOptions<I, P> = {},
-): Effect.Effect<Handle<S, E>, never, Exclude<R, Elements | P>> =>
+): Effect.Effect<Handle<S, E>, never, Exclude<R, Elements | P> | Scope.Scope> =>
   Effect.gen(function* () {
     const elements = makeElements(options.name ?? "machine", options.id)
-    const actor = yield* EffectMachine.spawn(
-      machine as AnyMachine<S, E, R, void>,
-      { input: options.input } as never,
+    const actor = yield* EffectMachine.scoped(
+      EffectMachine.spawn(
+        machine as AnyMachine<S, E, R, void>,
+        { input: options.input } as never,
+      ),
     ).pipe(
       Effect.provideService(Elements, elements),
       Effect.provide(
@@ -62,10 +64,7 @@ export const useMachine = <
     yield* actor.start
     const state = signal(actor.client.getSnapshot())
     const unsubscribe = actor.client.subscribe((next) => state.set(next))
-    onCleanup(() => {
-      unsubscribe()
-      actor.client.stop()
-    })
+    yield* Effect.addFinalizer(() => Effect.sync(unsubscribe))
     return {
       state,
       send: actor.client.send,
@@ -74,4 +73,8 @@ export const useMachine = <
       actor,
       elements,
     } satisfies Handle<S, E>
-  }) as Effect.Effect<Handle<S, E>, never, Exclude<R, Elements | P>>
+  }) as Effect.Effect<
+    Handle<S, E>,
+    never,
+    Exclude<R, Elements | P> | Scope.Scope
+  >

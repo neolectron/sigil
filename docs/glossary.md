@@ -37,13 +37,13 @@ page and on guide snippets that no longer match the code.
 
 ## Effect — `sigil/signal`
 
-| Term               | Meaning                                                                                                                           | Code                                              |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **services**       | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.      | `View<Tag, R>`, `ServicesOf<C>`                   |
-| **component body** | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal.         | `component(() => Effect.gen(function* () { … }))` |
-| **resource**       | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`. | `yield* resource(key, load)`                      |
-| **action**         | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                   | `yield* action(fn)`                               |
-| **AsyncResult**    | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                               | `effect/reactivity`                               |
+| Term               | Meaning                                                                                                                                                            | Code                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| **services**       | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                       | `View<Tag, R>`, `ServicesOf<C>`                   |
+| **component body** | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope. | `component(() => Effect.gen(function* () { … }))` |
+| **resource**       | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                  | `yield* resource(key, load)`                      |
+| **action**         | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                                                    | `yield* action(fn)`                               |
+| **AsyncResult**    | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                | `effect/reactivity`                               |
 
 ## Server-sent events — `sigil/sse`
 

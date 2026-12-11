@@ -8,8 +8,16 @@ import { injectionKey } from "./core.ts"
  */
 export interface Runtime {
   readonly context: Context.Context<never>
-  /** Runs a component body synchronously with a Scope closed when the current owner is disposed. */
-  readonly runBody: <A>(body: Effect.Effect<A, never, never>) => A
+  /**
+   * Runs a component body synchronously, then `build`s its result, under a
+   * child owner with its own Scope: a child of the nearest component's Scope
+   * (or the render's). Removing the component closes it; closing the render's
+   * Scope waits for it.
+   */
+  readonly runBody: <A, B>(
+    body: Effect.Effect<A, never, never>,
+    build: (a: A) => B,
+  ) => B
 }
 
 export const RuntimeKey = injectionKey<Runtime | null>("sigil/Runtime", null)

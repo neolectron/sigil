@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect"
+import { Cause, Effect, Option, Schema } from "effect"
 import { Link, Outlet, Route, usePending, useRouter } from "sigil/router"
 import { Notes } from "./Notes.ts"
 import { Session } from "./Session.ts"
@@ -13,9 +13,15 @@ import { styles } from "./styles.ts"
 
 export const rootRoute = Route.root({
   pendingComponent: () => <p class={styles.muted}>Loading…</p>,
-  errorComponent: ({ error, reset }) => (
+  errorComponent: ({ cause, reset }) => (
     <div class={styles.error}>
-      <p>Something failed: {String(error)}</p>
+      <p>
+        Something failed:{" "}
+        {Option.match(Cause.findErrorOption(cause), {
+          onNone: () => "unexpected error",
+          onSome: String,
+        })}
+      </p>
       <button class={styles.button} onClick={reset}>
         Retry
       </button>

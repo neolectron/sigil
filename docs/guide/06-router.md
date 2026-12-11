@@ -71,7 +71,16 @@ yield * render(RouterView({ router }), container)
 yield * router.settled
 ```
 
-URLs are printed from routes, never by hand:
+Every fiber the router starts (navigations, loaders, preloads, background revalidations) runs with those
+services and belongs to its Scope: closing it stops them all, and `TestClock`, loggers and tracers apply. A
+navigation is traced as `sigil.navigate`, with a `sigil.beforeLoad` and a `sigil.loader` span per route.
+
+A failed `beforeLoad` or `loader` renders the nearest `errorComponent`, which receives the `Cause`:
+`Cause.findErrorOption(cause)` is the typed failure, `Cause.hasDies(cause)` a bug. `Route.redirect` and
+`Route.notFound` are failures too, recognised by their tag.
+
+URLs are printed from routes, never by hand; params and search are encoded with their Schemas, so any codec
+round-trips:
 
 ```ts snippets/router.test.ts
 expect(postRoute.href({ params: { id: 7 }, search: { page: 1 } })).toBe(

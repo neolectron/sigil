@@ -1,5 +1,5 @@
 import { Context, Effect, type Scope } from "effect"
-import { makeRuntime } from "../render/scoped.ts"
+import { mount, runtimeUnsafe } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import {
   type Child,
@@ -129,7 +129,7 @@ const insertOne = (
 
 /**
  * Renders into a tree root outside Effect; returns the root and dispose. Only
- * for views that need no services, unless a `runtime` (`makeRuntime`) runs
+ * for views that need no services, unless a `runtime` (`yield* makeRuntime`) runs
  * their component bodies.
  */
 export function renderTreeUnsafe<C extends Child>(
@@ -144,7 +144,7 @@ export function renderTreeUnsafe<C extends Child>(
         }),
   options?: { readonly onChange?: () => void },
 ): { readonly root: TreeFragment; readonly dispose: () => void }
-/** With a `runtime` (`makeRuntime`) that already holds the view's services. */
+/** With a `runtime` (`yield* makeRuntime`) that already holds the view's services. */
 export function renderTreeUnsafe(
   child: Child,
   options: { readonly onChange?: () => void; readonly runtime: Runtime },
@@ -158,7 +158,7 @@ export function renderTreeUnsafe(
     treeHost(options.onChange),
     child,
     n(root),
-    options.runtime ?? makeRuntime(Context.empty()),
+    options.runtime ?? runtimeUnsafe(Context.empty()),
   )
   return { root, dispose }
 }
@@ -169,15 +169,8 @@ export const renderTree = <C extends Child>(
   options: { readonly onChange?: () => void } = {},
 ): Effect.Effect<TreeFragment, never, Scope.Scope | ServicesOf<C>> =>
   Effect.gen(function* () {
-    const runtime = makeRuntime(yield* Effect.context<never>())
     const root = makeRoot()
-    const dispose = mountUnsafe(
-      treeHost(options.onChange),
-      child,
-      n(root),
-      runtime,
-    )
-    yield* Effect.addFinalizer(() => Effect.sync(dispose))
+    yield* mount(treeHost(options.onChange), child, n(root))
     return root
   })
 

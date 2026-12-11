@@ -44,8 +44,8 @@ page. Words follow the repo's `docs/glossary.md`; the guide (`docs/guide/`) has 
 ```tsx
 // routes.ts: routes describe URLs and loading, not what they render
 export const rootRoute = Route.root({
-  errorComponent: ({ error, reset }) => (
-    <button onClick={reset}>{String(error)}</button>
+  errorComponent: ({ cause, reset }) => (
+    <button onClick={reset}>{Cause.pretty(cause)}</button>
   ),
 })
 export const noteRoute = Route.make(rootRoute, {

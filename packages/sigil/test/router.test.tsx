@@ -1,4 +1,5 @@
-import { Effect, Exit, Schema, Scope } from "effect"
+import { Cause, Data, DateTime, Effect, Exit, Schema, Scope } from "effect"
+import { TestClock } from "effect/testing"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
 import { render, renderUnsafe } from "sigil/dom"
@@ -279,5 +280,177 @@ describe("router", () => {
       )
       expect(holder.querySelector("a")?.getAttribute("aria-current")).toBe(null)
     }),
+  )
+})
+
+class Boom extends Data.TaggedError("Boom")<{ readonly reason: string }> {}
+
+describe("router lifetime, errors, links and traces", () => {
+  it.live("closing the router Scope interrupts a preload's loader", () =>
+    Effect.gen(function* () {
+      const log: Array<string> = []
+      const root = Route.root()
+      const slow = Route.make(root, {
+        path: "slow",
+        loader: () =>
+          Effect.sleep(60).pipe(
+            Effect.andThen(Effect.sync(() => log.push("loaded"))),
+            Effect.onInterrupt(() =>
+              Effect.sync(() => log.push("interrupted")),
+            ),
+          ),
+      })
+      const scope = yield* Scope.make()
+      const router = yield* Router.make({
+        root,
+        history: History.memory("/"),
+        pages: [Route.page(slow, () => "slow")],
+        defaults: { preloadDelay: 0 },
+      }).pipe(Scope.provide(scope))
+      router.preload("/slow")
+      yield* Effect.sleep(10)
+      yield* Scope.close(scope, Exit.void)
+      expect(log).toEqual(["interrupted"])
+      yield* Effect.sleep(80)
+      expect(log).toEqual(["interrupted"])
+    }),
+  )
+
+  it.effect("a preload waits preloadDelay on the app's Clock", () =>
+    Effect.gen(function* () {
+      let loads = 0
+      const root = Route.root()
+      const item = Route.make(root, {
+        path: "item",
+        loader: () => Effect.sync(() => ++loads),
+      })
+      const router = yield* Router.make({
+        root,
+        history: History.memory("/"),
+        pages: [Route.page(item, () => "item")],
+        defaults: { preloadDelay: 50 },
+      })
+      yield* router.settled
+      router.preload("/item")
+      yield* TestClock.adjust(49)
+      expect(loads).toBe(0)
+      yield* TestClock.adjust(1)
+      expect(loads).toBe(1)
+    }).pipe(Effect.scoped),
+  )
+
+  it.live(
+    "an error component receives the Cause, typed failures apart from defects",
+    () =>
+      Effect.gen(function* () {
+        const root = Route.root({
+          errorComponent: ({ cause }) => {
+            const error = Cause.findErrorOption(cause)
+            return error._tag === "Some"
+              ? `failed: ${(error.value as Boom)._tag} ${(error.value as Boom).reason}`
+              : Cause.hasDies(cause)
+                ? "defect"
+                : "other"
+          },
+        })
+        const failing = Route.make(root, {
+          path: "failing",
+          loader: () => Effect.fail(new Boom({ reason: "no disk" })),
+        })
+        const dying = Route.make(root, {
+          path: "dying",
+          loader: () => Effect.die("bug"),
+        })
+        const history = History.memory("/failing")
+        const container = document.createElement("div")
+        const scope = yield* Scope.make()
+        const router = yield* Effect.gen(function* () {
+          const router = yield* Router.make({
+            root,
+            history,
+            pages: [
+              Route.page(failing, () => "never"),
+              Route.page(dying, () => "never"),
+            ],
+          })
+          yield* render(<RouterView router={router} />, container)
+          return router
+        }).pipe(Scope.provide(scope))
+        yield* router.settled
+        expect(container.textContent).toBe("failed: Boom no disk")
+        router.navigate("/dying")
+        yield* router.settled
+        expect(container.textContent).toBe("defect")
+        yield* Scope.close(scope, Exit.void)
+      }),
+  )
+
+  it.live("href encodes params and search with their Schema", () =>
+    Effect.gen(function* () {
+      const root = Route.root()
+      const day = Route.make(root, {
+        path: "day/:at",
+        params: { at: Schema.DateTimeUtcFromString },
+        search: { until: Schema.optional(Schema.DateTimeUtcFromString) },
+      })
+      const at = DateTime.makeUnsafe("2026-12-11T00:00:00Z")
+      const until = DateTime.makeUnsafe("2026-12-12T00:00:00Z")
+      const href = day.href({ params: { at }, search: { until } })
+      expect(href).toBe(
+        "/day/2026-12-11T00%3A00%3A00.000Z?until=2026-12-12T00%3A00%3A00.000Z",
+      )
+      const container = document.createElement("div")
+      const scope = yield* Scope.make()
+      const router = yield* Effect.gen(function* () {
+        const router = yield* Router.make({
+          root,
+          history: History.memory(href),
+          pages: [
+            Route.page(
+              day,
+              (match) => () =>
+                `${DateTime.formatIso(match.params.at)} ${match.search().until === undefined ? "none" : DateTime.formatIso(match.search().until!)}`,
+            ),
+          ],
+        })
+        yield* render(<RouterView router={router} />, container)
+        return router
+      }).pipe(Scope.provide(scope))
+      yield* router.settled
+      expect(container.textContent).toBe(
+        "2026-12-11T00:00:00.000Z 2026-12-12T00:00:00.000Z",
+      )
+      yield* Scope.close(scope, Exit.void)
+    }),
+  )
+
+  it.live(
+    "a navigation is traced: loaders run in spans under sigil.navigate",
+    () =>
+      Effect.gen(function* () {
+        const spans: Array<string> = []
+        const root = Route.root()
+        const traced = Route.make(root, {
+          path: "traced",
+          loader: Effect.fnUntraced(function* () {
+            const span = yield* Effect.currentSpan
+            const parent =
+              span.parent._tag === "Some" ? span.parent.value : undefined
+            spans.push(
+              span.name,
+              parent?._tag === "Span" ? parent.name : "none",
+            )
+          }),
+        })
+        const scope = yield* Scope.make()
+        const router = yield* Router.make({
+          root,
+          history: History.memory("/traced"),
+          pages: [Route.page(traced, () => "traced")],
+        }).pipe(Scope.provide(scope))
+        yield* router.settled
+        expect(spans).toEqual(["sigil.loader", "sigil.navigate"])
+        yield* Scope.close(scope, Exit.void)
+      }),
   )
 })

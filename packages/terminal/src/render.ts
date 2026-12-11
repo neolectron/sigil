@@ -116,7 +116,7 @@ export const renderTerminal: <C extends Child>(
       readonly width?: number | undefined
     },
   ) {
-    const runtime = makeRuntime(yield* Effect.context<never>())
+    const runtime = yield* makeRuntime
     const { stdout, stdin } = options
     const width = () => options.width ?? stdout.columns ?? 80
     const dirty = yield* Queue.sliding<void>(1)
