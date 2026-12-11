@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { type Route, useRouter } from "sigil/router"
+import { type Route, Router } from "sigil/router"
 import { action } from "sigil/signal"
 import { Session } from "../Session.ts"
 import { adminRoute } from "../routes.tsx"
@@ -8,11 +8,11 @@ import { styles } from "../styles.ts"
 export default Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof adminRoute>,
 ) {
-  const router = useRouter()
+  const router = yield* Router
   const signOut = yield* action(() =>
     Effect.gen(function* () {
       yield* (yield* Session).signOut
-      router.invalidate()
+      yield* router.invalidate
     }),
   )
   return (

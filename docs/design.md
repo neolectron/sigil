@@ -243,18 +243,12 @@ FindMyWay alone is 4.8 kB and ~1 µs per match; `beforeLoad` keeps HttpRouter's 
 
 ```tsx
 const App = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const router = yield* Router.make({
-      root: rootRoute,
-      history: History.browser(),
-      pages, // requires Notes | Session: what the pages and loaders yield
-    })
-    yield* render(
-      <RouterView router={router} />,
-      document.getElementById("app")!,
-    )
-  }),
-).pipe(Layer.provide([Notes.layer, Session.layer]))
+  render(RouterView(), document.getElementById("app")!),
+).pipe(
+  // requires Notes | Session (what the pages and loaders yield) and a History
+  Layer.provide(Router.layer({ root: rootRoute, pages })),
+  Layer.provide([History.layerBrowser, Notes.layer, Session.layer]),
+)
 
 Layer.launch(App).pipe(Effect.runFork)
 ```

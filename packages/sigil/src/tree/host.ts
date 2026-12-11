@@ -1,4 +1,4 @@
-import { Context, Effect, type Scope } from "effect"
+import { Effect, type Scope } from "effect"
 import { mount, runtimeUnsafe } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import {
@@ -158,7 +158,7 @@ export function renderTreeUnsafe(
     treeHost(options.onChange),
     child,
     n(root),
-    options.runtime ?? runtimeUnsafe(Context.empty()),
+    options.runtime ?? runtimeUnsafe(),
   )
   return { root, dispose }
 }

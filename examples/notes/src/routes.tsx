@@ -1,5 +1,5 @@
 import { Cause, Effect, Option, Schema } from "effect"
-import { Link, Outlet, Route, usePending, useRouter } from "sigil/router"
+import { Link, Outlet, Route, Router } from "sigil/router"
 import { Notes } from "./Notes.ts"
 import { Session } from "./Session.ts"
 import { styles } from "./styles.ts"
@@ -99,9 +99,9 @@ export const adminRoute = Route.make(rootRoute, {
   meta: () => ({ breadcrumb: "Admin", title: "Admin" }),
 })
 
-const RootLayout = () => {
-  const pending = usePending()
-  const router = useRouter()
+const RootLayout = Effect.fnUntraced(function* () {
+  const router = yield* Router
+  const pending = router.pending
   return (
     <div class={styles.app}>
       <div
@@ -145,7 +145,7 @@ const RootLayout = () => {
       </main>
     </div>
   )
-}
+})
 
 export const pages = [
   Route.page(rootRoute, RootLayout),

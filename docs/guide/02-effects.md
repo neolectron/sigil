@@ -41,3 +41,25 @@ yield * render(Greeting({ name }), container)
 ```
 
 `renderUnsafe` takes only views that need no service; giving it `Greeting()` is a type error.
+
+## Services for a subtree
+
+`provideService(view, Tag, service)` gives a service to the components inside `view`, and removes it from the
+view's `R`. It is the only way to pass a value down without props:
+
+```ts snippets/effects.test.ts
+h.main(provideService(h.div(Badge()), Theme, { name: "dark" }))
+```
+
+## When a body fails
+
+A body runs to an `Exit`. When it fails (a defect, or an Effect that waits, which a body must not), the
+component renders what the nearest `ErrorBoundary` returns for its `Cause`, and its siblings render as usual.
+With no boundary it renders nothing and the failure is logged as `sigil: component "Name" failed`, named after
+the function given to `component`. A route's `errorComponent` is the boundary of its page.
+
+```ts snippets/effects.test.ts
+provideService(h.div(Broken()), ErrorBoundary, ({ cause, component }) =>
+  h.p(`${component} failed: ${Cause.squash(cause)}`),
+)
+```

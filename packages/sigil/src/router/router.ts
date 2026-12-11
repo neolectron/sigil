@@ -1,11 +1,17 @@
 import {
+  Cache,
   Cause,
   Clock,
+  Context,
   Effect,
+  Equal,
   Exit,
   Fiber,
   FiberHandle,
   FiberMap,
+  Hash,
+  Latch,
+  Layer,
   Option,
   Predicate,
   Scope,
@@ -14,7 +20,7 @@ import { makeRuntime } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import * as FindMyWay from "effect/http/FindMyWay"
 import { batch, type Accessor, type Signal, signal } from "../signal/core.ts"
-import type { History, HistoryAction, Location } from "./history.ts"
+import { History, type HistoryAction, type Location } from "./history.ts"
 import {
   type AnyRoute,
   type Lazy,
@@ -82,12 +88,37 @@ export interface Match {
 }
 
 interface CacheEntry {
-  data: unknown
-  updatedAt: number
-  preload: boolean
+  readonly data: unknown
+  readonly updatedAt: number
+  readonly preload: boolean
 }
 
-export interface Router {
+/** A cache key: equal by match id; it carries the load to run on a miss. */
+class LoadKey implements Equal.Equal {
+  readonly id: string
+  readonly route: AnyRoute
+  readonly preload: boolean
+  readonly load: Effect.Effect<unknown, unknown>
+  constructor(
+    id: string,
+    route: AnyRoute,
+    preload: boolean,
+    load: Effect.Effect<unknown, unknown>,
+  ) {
+    this.id = id
+    this.route = route
+    this.preload = preload
+    this.load = load
+  }
+  [Equal.symbol](that: unknown): boolean {
+    return that instanceof LoadKey && that.id === this.id
+  }
+  [Hash.symbol](): number {
+    return Hash.string(this.id)
+  }
+}
+
+export interface RouterShape {
   readonly location: Accessor<Location>
   readonly matches: Accessor<ReadonlyArray<Match>>
   /** True when no route matched the URL: the deepest Outlet renders the nearest notFoundComponent. */
@@ -97,13 +128,13 @@ export interface Router {
   readonly navigate: (
     href: string,
     options?: { readonly replace?: boolean },
-  ) => void
+  ) => Effect.Effect<void>
   /** Schedules an intent preload after `preloadDelay`; `cancelPreload` drops it. */
   readonly preload: (href: string) => void
   readonly cancelPreload: (href: string) => void
-  /** Marks every cached loader result stale and reloads the current matches. */
-  readonly invalidate: () => void
-  readonly back: () => void
+  /** Drops every cached loader result and reloads the current matches. */
+  readonly invalidate: Effect.Effect<void>
+  readonly back: Effect.Effect<void>
   readonly meta: Accessor<ReadonlyArray<RouteMeta>>
   readonly defaults: Defaults
   /** Succeeds once the current navigation has committed. */
@@ -165,7 +196,6 @@ const isNotFound = (cause: Cause.Cause<unknown>): boolean => {
 
 export interface RouterOptions<Pages> {
   readonly root: AnyRoute
-  readonly history: History
   /** One page per route that renders something; a route without one renders its children. */
   readonly pages: Pages
   readonly context?: Record<string, unknown>
@@ -217,17 +247,18 @@ const settle = (
 
 /**
  * The router of an app. Requires the services of every page and loader, so a
- * missing one is a type error where the app is assembled. Its fibers belong
- * to the Scope: closing it interrupts and awaits them.
+ * missing one is a type error where the app is assembled, and a `History`.
+ * Its fibers belong to the Scope: closing it interrupts and awaits them.
  */
-export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
+const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
   options: RouterOptions<Pages>,
 ): Effect.Effect<
-  Router,
+  RouterShape,
   never,
-  Exclude<PagesServices<Pages>, Scope.Scope> | Scope.Scope
+  Exclude<PagesServices<Pages>, Scope.Scope | Router> | History | Scope.Scope
 > =>
   Effect.gen(function* () {
+    const history = yield* History
     const pages = new Map(
       options.pages.map((page) => [page.route, page.component]),
     )
@@ -236,14 +267,9 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     const config: Defaults = { ...defaults, ...options.defaults }
     const scope = yield* Scope.Scope
     const runtime = yield* makeRuntime
-    const runNavigation = yield* FiberHandle.makeRuntime<
-      R,
-      unknown,
-      Redirect | undefined
-    >()
+    const runNavigation = yield* FiberHandle.makeRuntime<R, unknown, void>()
     const preloads = yield* FiberMap.make<string>()
     const runPreload = yield* FiberMap.runtime(preloads)<R>()
-    const loads = yield* FiberMap.make<string>()
     const matcher = FindMyWay.make<AnyRoute>({
       ignoreTrailingSlash: true,
       caseSensitive: true,
@@ -251,13 +277,26 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
     for (const leaf of leaves(options.root))
       matcher.on("GET", leaf.fullPath as FindMyWay.PathInput, leaf)
 
-    const cache = new Map<string, CacheEntry>()
-    const location = signal(options.history.location())
+    const cache = yield* Cache.makeWith(
+      (key: LoadKey) =>
+        Effect.flatMap(key.load, (data) =>
+          Effect.map(Clock.currentTimeMillis, (updatedAt): CacheEntry => ({
+            data,
+            updatedAt,
+            preload: key.preload,
+          })),
+        ),
+      {
+        capacity: Number.POSITIVE_INFINITY,
+        timeToLive: (exit, key) =>
+          Exit.isSuccess(exit) ? optionOf(key.route, "gcTime") : 0,
+      },
+    )
+    const location = signal(history.location())
     const matches = signal<ReadonlyArray<Match>>([])
     const pending = signal(false)
     const notFoundSignal = signal(false)
-    let current: Fiber.Fiber<Redirect | undefined, unknown> | undefined
-    let settledWaiters: Array<() => void> = []
+    const idle = yield* Latch.make(false)
 
     const resolve = (loc: Location): Resolved => {
       const found = matcher.find("GET", loc.pathname)
@@ -355,56 +394,39 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         const loader = route.options.loader
         if (loader === undefined)
           return { data: undefined, revalidate: undefined }
-        const now = yield* Clock.currentTimeMillis
-        const entry = cache.get(id)
-        const fetch = Effect.gen(function* () {
-          const running = FiberMap.getUnsafe(loads, id)
-          if (Option.isSome(running)) return yield* Fiber.join(running.value)
-          // The loads map owns the fiber, so a preload keeps warming the cache after its caller is gone.
-          const fiber = yield* FiberMap.run(
-            loads,
-            id,
-            (
-              loader({ ...args, preload }) as Effect.Effect<unknown, unknown, R>
-            ).pipe(
-              Effect.withSpan("sigil.loader", {
-                attributes: { route: route.id, preload },
-              }),
-            ),
-          )
-          // A navigation that is superseded stops its own loads.
-          const exit = yield* Fiber.await(fiber).pipe(
-            Effect.onInterrupt(() =>
-              preload ? Effect.void : Fiber.interrupt(fiber),
-            ),
-          )
-          if (Exit.isFailure(exit)) return yield* Effect.failCause(exit.cause)
-          cache.set(id, {
-            data: exit.value,
-            updatedAt: yield* Clock.currentTimeMillis,
-            preload,
-          })
-          return exit.value
-        })
-        if (entry !== undefined) {
-          const age = now - entry.updatedAt
-          const staleTime = entry.preload
-            ? optionOf(route, "preloadStaleTime")
-            : optionOf(route, "staleTime")
-          if (age < staleTime)
-            return { data: entry.data, revalidate: undefined }
-          if (age < optionOf(route, "gcTime"))
-            return { data: entry.data, revalidate: fetch }
+        const key = new LoadKey(
+          id,
+          route,
+          preload,
+          (
+            loader({ ...args, preload }) as Effect.Effect<unknown, unknown, R>
+          ).pipe(
+            Effect.withSpan("sigil.loader", {
+              attributes: { route: route.id, preload },
+            }),
+          ),
+        )
+        const cached = yield* Cache.getSuccess(cache, key)
+        if (Option.isNone(cached)) {
+          // A superseded navigation stops its load, unless a preload still waits for it.
+          return {
+            data: (yield* Cache.get(cache, key)).data,
+            revalidate: undefined,
+          }
         }
-        return { data: yield* fetch, revalidate: undefined }
+        const entry = cached.value
+        const age = (yield* Clock.currentTimeMillis) - entry.updatedAt
+        const staleTime = entry.preload
+          ? optionOf(route, "preloadStaleTime")
+          : optionOf(route, "staleTime")
+        return {
+          data: entry.data,
+          revalidate:
+            age < staleTime
+              ? undefined
+              : Effect.map(Cache.refresh(cache, key), (entry) => entry.data),
+        }
       })
-
-    const sweep = Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis
-      for (const [id, entry] of cache) {
-        if (now - entry.updatedAt > config.gcTime) cache.delete(id)
-      }
-    })
 
     /** beforeLoad down the branch; returns each route's accumulated context. */
     const runBeforeLoads = Effect.fnUntraced(function* (
@@ -475,7 +497,6 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       force: boolean,
     ) {
       yield* Effect.annotateCurrentSpan("href", loc.href)
-      yield* sweep
       const resolved = resolve(loc)
       const previous = new Map(matches.peek().map((m) => [m.id, m]))
       const ids = resolved.branch.map((route) =>
@@ -583,24 +604,19 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
 
     const finish = () => {
       pending.set(false)
-      const waiters = settledWaiters
-      settledWaiters = []
-      for (const waiter of waiters) waiter()
+      idle.openUnsafe()
     }
 
     const scrollPositions = new Map<string, number>()
+    const hasWindow = typeof window !== "undefined"
 
+    /** Starts a navigation; a newer one interrupts it, so a superseded one never commits or scrolls. */
     const start = (loc: Location, action: HistoryAction, force = false) => {
       pending.set(true)
-      const scrollKey = location.peek().key
-      if (
-        config.scrollRestoration &&
-        typeof window !== "undefined" &&
-        action !== "replace"
-      ) {
-        scrollPositions.set(scrollKey, window.scrollY)
-      }
-      const fiber = runNavigation(
+      idle.closeUnsafe()
+      if (config.scrollRestoration && hasWindow && action !== "replace")
+        scrollPositions.set(location.peek().key, window.scrollY)
+      runNavigation(
         navigation(loc, force).pipe(
           Effect.catchCause((cause) => {
             const redirect = redirectOf(cause)
@@ -611,30 +627,40 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
               undefined,
             )
           }),
+          Effect.flatMap((redirect) =>
+            redirect !== undefined
+              ? // Yield first: a navigation that finishes synchronously is still inside its own
+                // runNavigation call, and the navigation it starts must replace it, not be replaced.
+                Effect.andThen(
+                  Effect.yieldNow,
+                  Effect.sync(() =>
+                    redirect.replace
+                      ? history.replace(redirect.href)
+                      : history.push(redirect.href),
+                  ),
+                )
+              : Effect.sync(() => {
+                  if (
+                    config.scrollRestoration &&
+                    hasWindow &&
+                    typeof window.scrollTo === "function"
+                  ) {
+                    if (loc.hash !== "")
+                      document
+                        .getElementById(loc.hash.slice(1))
+                        ?.scrollIntoView()
+                    else if (action !== "replace")
+                      window.scrollTo(
+                        0,
+                        (action === "pop" ? scrollPositions.get(loc.key) : 0) ??
+                          0,
+                      )
+                  }
+                  finish()
+                }),
+          ),
         ),
       )
-      current = fiber
-      fiber.addObserver((exit) => {
-        if (current !== fiber) return
-        current = undefined
-        if (Exit.isSuccess(exit) && exit.value !== undefined) {
-          if (exit.value.replace) options.history.replace(exit.value.href)
-          else options.history.push(exit.value.href)
-          return
-        }
-        if (
-          config.scrollRestoration &&
-          typeof window !== "undefined" &&
-          typeof window.scrollTo === "function"
-        ) {
-          const saved =
-            action === "pop" ? scrollPositions.get(loc.key) : undefined
-          if (loc.hash !== "")
-            document.getElementById(loc.hash.slice(1))?.scrollIntoView()
-          else if (action !== "replace") window.scrollTo(0, saved ?? 0)
-        }
-        finish()
-      })
     }
 
     const preloadNow = Effect.fnUntraced(function* (href: string) {
@@ -669,9 +695,9 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       )
     })
 
-    const unlisten = options.history.listen((loc, action) => start(loc, action))
+    const unlisten = history.listen((loc, action) => start(loc, action))
     yield* Effect.addFinalizer(() => Effect.sync(unlisten))
-    start(options.history.location(), "replace")
+    start(history.location(), "replace")
 
     return {
       location,
@@ -679,10 +705,11 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
       pending,
       notFound: notFoundSignal,
       defaults: config,
-      navigate: (href, navigateOptions) => {
-        if (navigateOptions?.replace === true) options.history.replace(href)
-        else options.history.push(href)
-      },
+      navigate: (href, navigateOptions) =>
+        Effect.sync(() => {
+          if (navigateOptions?.replace === true) history.replace(href)
+          else history.push(href)
+        }),
       preload: (href) => {
         if (config.preload === false) return
         runPreload(
@@ -699,11 +726,11 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
         const timer = FiberMap.getUnsafe(preloads, href)
         if (Option.isSome(timer)) timer.value.interruptUnsafe()
       },
-      invalidate: () => {
-        cache.clear()
-        start(location.peek(), "replace", true)
-      },
-      back: () => options.history.back(),
+      invalidate: Effect.andThen(
+        Cache.invalidateAll(cache),
+        Effect.sync(() => start(location.peek(), "replace", true)),
+      ),
+      back: Effect.sync(() => history.back()),
       meta: () =>
         matches().flatMap((match) => {
           const meta = match.route.options.meta?.({
@@ -713,13 +740,25 @@ export const make = <const Pages extends ReadonlyArray<Page<unknown>>>(
           return meta === undefined ? [] : [meta]
         }),
       runtime,
-      settled: Effect.callback<void>((resume) => {
-        if (current === undefined && !pending.peek()) resume(Effect.void)
-        else settledWaiters.push(() => resume(Effect.void))
-      }),
-    } satisfies Router
+      settled: idle.await,
+    } satisfies RouterShape
   }) as Effect.Effect<
-    Router,
+    RouterShape,
     never,
-    Exclude<PagesServices<Pages>, Scope.Scope> | Scope.Scope
+    Exclude<PagesServices<Pages>, Scope.Scope | Router> | History | Scope.Scope
   >
+
+/**
+ * The router service. Build it with `Router.layer({ root, pages })` (it needs
+ * a `History` and every page's services); pages and components read it with
+ * `yield* Router`, and `RouterView()` renders it.
+ */
+export class Router extends Context.Service<Router, RouterShape>()(
+  "sigil/router/Router",
+) {
+  static readonly make = make
+  static readonly layer = <const Pages extends ReadonlyArray<Page<unknown>>>(
+    options: RouterOptions<Pages>,
+  ) => Layer.effect(Router, make(options))
+  static readonly defaults = defaults
+}

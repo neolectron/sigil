@@ -32,7 +32,7 @@ h.ul(h.div("c"))
 h.input({ type: "text" }, "d")
 ```
 
-A **component** runs when its view is built, under the owner that inserts it, so it can inject values. It keeps
+A **component** runs when its view is built, under the owner that inserts it, with the services of its subtree. It keeps
 the tag of what it returns, so `Item` fits in a `ul`. A component without props is called with no argument:
 `Outlet()`.
 

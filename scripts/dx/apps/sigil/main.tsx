@@ -5,10 +5,11 @@ import { NotePage } from "./NotePage.tsx"
 import { indexRoute, noteRoute, rootRoute } from "./routes.tsx"
 
 const App = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const router = yield* Router.make({
+  render(RouterView(), document.getElementById("app")!),
+).pipe(
+  Layer.provide(
+    Router.layer({
       root: rootRoute,
-      history: History.browser(),
       pages: [
         Route.page(rootRoute, () => (
           <main>
@@ -21,12 +22,9 @@ const App = Layer.effectDiscard(
         Route.page(indexRoute, () => <p>Home</p>),
         Route.page(noteRoute, NotePage),
       ],
-    })
-    yield* render(
-      <RouterView router={router} />,
-      document.getElementById("app")!,
-    )
-  }),
+    }),
+  ),
+  Layer.provide(History.layerBrowser),
 )
 
 Layer.launch(App).pipe(Effect.runFork)

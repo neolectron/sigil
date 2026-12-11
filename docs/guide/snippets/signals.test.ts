@@ -2,11 +2,8 @@ import { expect, it } from "vitest"
 import {
   batch,
   computed,
-  inject,
-  injectionKey,
   onCleanup,
   owner,
-  provide,
   selector,
   signal,
   untrack,
@@ -79,16 +76,4 @@ it("selector notifies only the keys whose answer changed", () => {
   selected.set(2)
 
   expect(runs).toEqual([1, 2, 2])
-})
-
-it("provide and inject pass values down the owner tree", () => {
-  const Theme = injectionKey<"light" | "dark">("Theme", "light")
-
-  const seen = owner(() => {
-    provide(Theme, "dark")
-    return owner(() => inject(Theme))
-  })
-
-  expect(seen).toBe("dark")
-  expect(owner(() => inject(Theme))).toBe("light")
 })

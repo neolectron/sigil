@@ -1,13 +1,11 @@
 export * as Route from "./route.ts"
-export * as Router from "./router.ts"
-export * as History from "./history.ts"
 export {
-  Link,
-  type LinkProps,
-  Outlet,
-  RouterKey,
-  RouterProvider,
-  RouterView,
-  usePending,
-  useRouter,
-} from "./components.ts"
+  type Defaults,
+  type Match,
+  type MatchStatus,
+  Router,
+  type RouterOptions,
+  type RouterShape,
+} from "./router.ts"
+export { History, type HistoryAction, type Location } from "./history.ts"
+export { Link, type LinkProps, Outlet, RouterView } from "./components.ts"

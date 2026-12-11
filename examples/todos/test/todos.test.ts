@@ -18,13 +18,13 @@ it.live("adds, completes and filters todos through the URL", () =>
     const container = document.createElement("div")
     document.body.append(container)
     yield* Effect.addFinalizer(() => Effect.sync(() => container.remove()))
-    const history = History.memory("/")
     const router = yield* Router.make({
       root: rootRoute,
-      history,
       pages: [Route.page(todosRoute, TodoPage)],
     })
-    yield* render(RouterView({ router }), container)
+    yield* render(RouterView(), container).pipe(
+      Effect.provideService(Router, router),
+    )
     yield* router.settled
     const input = container.querySelector<HTMLInputElement>(".new-todo")!
     type(input, "write docs")
@@ -40,7 +40,7 @@ it.live("adds, completes and filters todos through the URL", () =>
       .querySelector<HTMLAnchorElement>("a[href='/?filter=done']")!
       .click()
     yield* router.settled
-    expect(history.location().href).toBe("/?filter=done")
+    expect((yield* History).location().href).toBe("/?filter=done")
     expect(
       [...container.querySelectorAll(".todo-list label")].map(
         (l) => l.textContent,
@@ -48,8 +48,9 @@ it.live("adds, completes and filters todos through the URL", () =>
     ).toEqual(["write docs"])
   }).pipe(
     Effect.scoped,
-    Effect.provide(
+    Effect.provide([
       Todos.layer.pipe(Layer.provideMerge(KeyValueStore.layerMemory)),
-    ),
+      History.layerMemory("/"),
+    ]),
   ),
 )

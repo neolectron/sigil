@@ -2,14 +2,14 @@ import type { Effect, Scope } from "effect"
 import {
   type Accessor,
   computed,
-  inject,
+  getOwner,
   onCleanup,
-  provide,
   owner,
+  runWithOwner,
   untrack,
   watch,
 } from "../signal/core.ts"
-import { type Runtime, RuntimeKey } from "../signal/services.ts"
+import type { Runtime } from "../signal/services.ts"
 
 /**
  * The renderer port. Views are descriptions that do not know their host: a
@@ -272,18 +272,37 @@ export const element = <T extends string>(
 /** The tag a view-returning function produces, for typed children. */
 export type TagOf<V> = V extends View<infer T, unknown> ? T : string
 
-const isEffect = (u: unknown): u is Effect.Effect<Child, never, never> =>
+const isEffect = (u: unknown): u is Effect.Effect<Child, unknown, never> =>
   typeof u === "object" && u !== null && "~effect/Effect" in u
 
-/** Runs a component body that is an Effect, under the Effect runtime `render` installed, and builds its view. */
-const runBody = (body: Effect.Effect<Child, never, never>): Array<HostNode> => {
-  const runtime = inject(RuntimeKey)
-  if (runtime === null)
+const runtimeOf = (caller: string): Runtime => {
+  const runtime = getOwner()?.runtime
+  if (runtime === undefined)
     throw new Error(
-      "sigil: this component's body is an Effect, so it needs an Effect runtime: render the app with `render` or `mount` (scoped Effects) instead of `renderUnsafe`",
+      `sigil: ${caller} was built outside a renderer: build views inside render, renderTree or mount`,
     )
-  return runtime.runBody(body, (child) => nodes(child))
+  return runtime
 }
+
+/**
+ * Builds `build` under a child owner whose runtime is `f` of the current one:
+ * how a view gives its subtree another Context.
+ */
+export const withRuntime = <A>(
+  f: (runtime: Runtime) => Runtime,
+  build: () => A,
+): A => {
+  const runtime = f(runtimeOf("a view that provides a service"))
+  const parent = getOwner()
+  return owner((dispose) => {
+    runWithOwner(parent, () => onCleanup(dispose))
+    getOwner()!.runtime = runtime
+    return build()
+  })
+}
+
+/** The Context of the component being built, for framework components that read a service at runtime. */
+export const currentContext = (caller: string) => runtimeOf(caller).context
 
 /**
  * Declares a component: `fn` runs when the view is built, under the owner
@@ -295,7 +314,9 @@ const runBody = (body: Effect.Effect<Child, never, never>): Array<HostNode> => {
  * notes = yield* Notes; ... }))`. It runs synchronously (a body must not
  * wait: load data with `resource`), with a Scope that closes when the
  * component is removed. Its services, and `Scope`, become the view's `R`, so
- * the app only compiles once `render` provides them.
+ * the app only compiles once `render` provides them. A body that fails (or
+ * waits) renders what the nearest `ErrorBoundary` returns for its Cause; with
+ * none, it renders nothing and the failure is logged with the function's name.
  */
 export function component<
   Args extends [] | [props: unknown],
@@ -310,11 +331,16 @@ export function component<Args extends [] | [props: unknown], V extends Child>(
 export function component(
   fn: (...args: ReadonlyArray<unknown>) => unknown,
 ): (...args: ReadonlyArray<unknown>) => View {
+  const name = fn.name === "" ? "anonymous" : fn.name
   return (...args) =>
     view(() =>
       untrack(() => {
         const out = fn(...args)
-        return isEffect(out) ? runBody(out) : nodes(out as Child)
+        return isEffect(out)
+          ? runtimeOf(`component "${name}"`).runBody(name, out, (child) =>
+              nodes(child as Child),
+            )
+          : nodes(out as Child)
       }),
     )
 }
@@ -478,18 +504,17 @@ export const For = <T, V extends Child>(props: {
   })
 
 /**
- * Renders `child` into `container` with `host`, under a fresh owner. With a
- * `runtime` (what `mount` passes), component bodies that are Effects run with
- * its services. Returns its dispose.
+ * Renders `child` into `container` with `host`, under a fresh owner whose
+ * component bodies run with `runtime` (`makeRuntime`). Returns its dispose.
  */
 export const mountUnsafe = (
   host: Host,
   child: Child,
   container: HostNode,
-  runtime?: Runtime,
+  runtime: Runtime,
 ): (() => void) =>
   owner((dispose) => {
-    if (runtime !== undefined) provide(RuntimeKey, runtime)
+    getOwner()!.runtime = runtime
     return withHost(host, () => {
       const start = host.createMarker("sigil")
       const end = host.createMarker("/sigil")

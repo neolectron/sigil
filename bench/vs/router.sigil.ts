@@ -4,7 +4,7 @@
  * and the item page in its own chunk. Same app in router.effectui.ts,
  * router.react.ts and router.solid.tsx. `bench.loads` counts data fetches.
  */
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { h, render } from "sigil/dom"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 
@@ -45,18 +45,21 @@ export const itemRoute = Route.make(rootRoute, {
     }).pipe(Effect.as({ title: `Item ${params.id}` })),
 })
 
-Effect.gen(function* () {
-  const router = yield* Router.make({
-    root: rootRoute,
-    history: History.browser(),
-    pages: [
-      Route.page(rootRoute, layout),
-      Route.page(homeRoute, () => h.h1("Home")),
-      Route.page(
-        itemRoute,
-        Route.lazy(() => import("./item.sigil.ts")),
-      ),
-    ],
-  })
-  yield* render(RouterView({ router }), document.getElementById("app")!)
-}).pipe(Effect.scoped, Effect.runFork)
+Layer.effectDiscard(render(RouterView(), document.getElementById("app")!)).pipe(
+  Layer.provide(
+    Router.layer({
+      root: rootRoute,
+      pages: [
+        Route.page(rootRoute, layout),
+        Route.page(homeRoute, () => h.h1("Home")),
+        Route.page(
+          itemRoute,
+          Route.lazy(() => import("./item.sigil.ts")),
+        ),
+      ],
+    }),
+  ),
+  Layer.provide(History.layerBrowser),
+  Layer.launch,
+  Effect.runFork,
+)

@@ -4,6 +4,8 @@
  * what is stale. Watchers flush synchronously once the outermost batch ends.
  */
 
+import type { Runtime } from "./services.ts"
+
 const CLEAN = 0
 const CHECK = 1
 const DIRTY = 2
@@ -23,7 +25,8 @@ export interface Owner {
   readonly parent: Owner | undefined
   children: Array<Owner> | undefined
   cleanups: Array<() => void> | undefined
-  provided: Map<symbol, unknown> | undefined
+  /** What runs Effects here: the services and Scope of the nearest component, inherited from the parent. */
+  runtime: Runtime | undefined
   disposed: boolean
 }
 
@@ -59,9 +62,25 @@ const disposeOwner = (owner: Owner): void => {
   }
 }
 
-const adopt = (owner: Owner): void => {
-  if (currentOwner === undefined) return
-  ;(currentOwner.children ??= []).push(owner)
+/**
+ * The owner of code that runs in a fiber started by a component (set by the
+ * Effect runtime), so a computation created there is disposed with it.
+ */
+let fiberOwner: () => Owner | undefined = () => undefined
+
+export const setFiberOwner = (lookup: () => Owner | undefined): void => {
+  fiberOwner = lookup
+}
+
+const ownerNow = (): Owner | undefined => currentOwner ?? fiberOwner()
+
+const adopt = (node: AnyComputation, parent: Owner | undefined): void => {
+  if (parent === undefined) return
+  if (parent.disposed) {
+    node.disposed = true
+    return
+  }
+  ;(parent.children ??= []).push(node)
 }
 
 class SignalNode<A> implements Source {
@@ -93,7 +112,7 @@ class Computation<A> implements Source, Owner {
   sources: Array<Source> | undefined = undefined
   children: Array<Owner> | undefined = undefined
   cleanups: Array<() => void> | undefined = undefined
-  provided: Map<symbol, unknown> | undefined = undefined
+  runtime: Runtime | undefined
   disposed = false
   state: NodeState = DIRTY
   value: A | undefined = undefined
@@ -109,6 +128,7 @@ class Computation<A> implements Source, Owner {
   ) {
     this.fn = fn
     this.parent = parent
+    this.runtime = parent?.runtime
     this.isWatcher = isWatcher
     this.equals = equals
   }
@@ -228,13 +248,9 @@ export const computed = <A>(
   fn: (previous: A | undefined) => A,
   options?: { readonly equals?: (a: A, b: A) => boolean },
 ): Accessor<A> => {
-  const node = new Computation(
-    fn,
-    currentOwner,
-    false,
-    options?.equals ?? Object.is,
-  )
-  adopt(node)
+  const parent = ownerNow()
+  const node = new Computation(fn, parent, false, options?.equals ?? Object.is)
+  adopt(node, parent)
   return () => node.read()
 }
 
@@ -243,16 +259,17 @@ export const computed = <A>(
  * inside are disposed before each rerun, and `onCleanup` runs then too.
  */
 export const watch = (fn: () => void): (() => void) => {
+  const parent = ownerNow()
   const node = new Computation<undefined>(
     () => {
       fn()
       return undefined
     },
-    currentOwner,
+    parent,
     true,
     () => false,
   )
-  adopt(node)
+  adopt(node, parent)
   node.refresh()
   return () => {
     node.disposed = true
@@ -334,7 +351,7 @@ export const owner = <A>(
     parent,
     children: undefined,
     cleanups: undefined,
-    provided: undefined,
+    runtime: parent?.runtime,
     disposed: false,
   }
   const dispose = () => {
@@ -346,8 +363,10 @@ export const owner = <A>(
 
 /** Registers `fn` to run when the current owner reruns or is disposed. */
 export const onCleanup = (fn: () => void): void => {
-  if (currentOwner === undefined) return
-  ;(currentOwner.cleanups ??= []).push(fn)
+  const owner = ownerNow()
+  if (owner === undefined) return
+  if (owner.disposed) return fn()
+  ;(owner.cleanups ??= []).push(fn)
 }
 
 export const getOwner = (): Owner | undefined => currentOwner
@@ -360,39 +379,4 @@ export const runWithOwner = <A>(owner: Owner | undefined, fn: () => A): A => {
   } finally {
     currentOwner = previous
   }
-}
-
-/** A typed key for a value provided to an owner and injected by anything created under it. */
-export interface InjectionKey<A> {
-  readonly id: symbol
-  readonly defaultValue: A | undefined
-}
-
-export const injectionKey = <A>(
-  name: string,
-  defaultValue?: A,
-): InjectionKey<A> => ({
-  id: Symbol(name),
-  defaultValue,
-})
-
-export const provide = <A>(key: InjectionKey<A>, value: A): void => {
-  if (currentOwner === undefined) throw new Error("provide needs an owner")
-  ;(currentOwner.provided ??= new Map()).set(key.id, value)
-}
-
-export const inject = <A>(key: InjectionKey<A>): A => {
-  let owner = currentOwner
-  while (owner !== undefined) {
-    if (owner.provided?.has(key.id) === true)
-      return owner.provided.get(key.id) as A
-    owner = owner.parent
-  }
-  if (key.defaultValue === undefined) {
-    const name = key.id.description
-    throw new Error(
-      `inject(${name}): nothing provided it above this owner. Call provide(${name}, value) in a parent, or give it a default: injectionKey("${name}", value)`,
-    )
-  }
-  return key.defaultValue
 }

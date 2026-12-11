@@ -11,14 +11,10 @@ import { Session } from "./Session.ts"
  * Layer's scope disposes the UI and interrupts every fiber it started.
  */
 const App = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const history = History.browser()
-    const router = yield* Router.make({ root: rootRoute, history, pages })
-    yield* render(
-      <RouterView router={router} />,
-      document.getElementById("app")!,
-    )
-  }),
-).pipe(Layer.provide([Notes.layer, Session.layer]))
+  render(RouterView(), document.getElementById("app")!),
+).pipe(
+  Layer.provide(Router.layer({ root: rootRoute, pages })),
+  Layer.provide([History.layerBrowser, Notes.layer, Session.layer]),
+)
 
 Layer.launch(App).pipe(Effect.runFork)

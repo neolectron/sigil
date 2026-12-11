@@ -1,9 +1,10 @@
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
+import { simulate } from "effect-machine"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
 import { component, renderUnsafe, type ServiceFreeChild } from "sigil/dom"
-import { useMachine } from "sigil/machine"
+import { Elements, makeElements, useMachine } from "sigil/machine"
 import { signal, watch } from "sigil/signal"
 
 const disposers: Array<() => void> = []
@@ -163,5 +164,50 @@ it.live("tabs select with arrow keys and keep one tab in the tab order", () =>
     )
     expect(panels.map((panel) => panel.hidden)).toEqual([true, true, false])
     yield* Effect.void
+  }),
+)
+
+it.effect("simulating tabs runs no user callback", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = []
+    const setup = Tabs.setup({
+      values: ["a", "b"],
+      onValueChange: (value) => calls.push(value),
+    })
+    yield* simulate(Tabs.machine, [Tabs.TabsEvent.Select({ value: "b" })], {
+      input: setup.input,
+    }).pipe(
+      Effect.provide(setup.provide),
+      Effect.provideService(Elements, makeElements("tabs")),
+    )
+    expect(calls).toEqual([])
+  }),
+)
+
+it.live("tabs report a new selection to onValueChange", () =>
+  Effect.gen(function* () {
+    const calls: Array<string> = []
+    const values = ["one", "two"] as const
+    const TabsDemo = component(() =>
+      Effect.gen(function* () {
+        const api = Tabs.connect(
+          yield* useMachine(
+            Tabs.machine,
+            Tabs.setup({ values, onValueChange: (value) => calls.push(value) }),
+          ),
+        )
+        return (
+          <div bind={api.list}>
+            {values.map((value) => (
+              <button bind={api.trigger(value)}>{value}</button>
+            ))}
+          </div>
+        )
+      }),
+    )
+    const container = mount(TabsDemo())
+    container.querySelectorAll<HTMLElement>("[role=tab]")[1]!.click()
+    yield* Effect.sleep(5)
+    expect(calls).toEqual(["two"])
   }),
 )

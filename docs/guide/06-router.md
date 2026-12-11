@@ -52,22 +52,24 @@ whose default export is the page on first use.
 
 ## Running it
 
-`Router.make` is a scoped Effect that requires the services of every page and every loader, so a missing
+`Router` is a service. `Router.layer({ root, pages })` (or the scoped Effect `Router.make`) requires the
+services of every page and every loader, and a `History`: `History.layerBrowser` in an app (it removes its
+`popstate` listener when its Scope closes), `History.layerMemory(url)` in tests and on the server. A missing
 service is a type error where the app is assembled. A route that loads data must have a page, at it or below
-it, or `Router.make` fails: its loader's services would go unchecked.
+it, or `Router.make` fails: its loader's services would go unchecked. `RouterView()` needs `Router`; pages and
+components read it with `yield* Router`, whose `navigate`, `invalidate` and `back` are Effects.
 
 ```ts snippets/router.test.ts
-const history = History.memory(url)
 const router =
   yield *
   Router.make({
     root: rootRoute,
-    history,
     pages,
     context: { user },
   })
 const container = document.createElement("div")
-yield * render(RouterView({ router }), container)
+yield *
+  render(RouterView(), container).pipe(Effect.provideService(Router, router))
 yield * router.settled
 ```
 

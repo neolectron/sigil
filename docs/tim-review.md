@@ -1,14 +1,15 @@
 # sigil through an Effect maintainer's eyes
 
 Result first. The signal graph, the synchronous Effect bodies and `View<Tag, R>` are right, and I would keep
-them. Where Effect stops at the edge of sigil's own machinery, it leaks. The biggest problems:
+them. Where Effect stops at the edge of sigil's own machinery, it leaks. Findings 1 to 5 and the Tabs bug are
+now fixed (see [Fixed](#fixed)); the sections below describe the code as it was reviewed. The biggest problems:
 
 1. A component body is an Effect, but its failures never become a `Cause` that the UI can render. One async
    body kills the whole render, and a page that dies leaves a blank page while its `errorComponent` never
    shows.
 2. sigil has two dependency-injection systems. The Effect `Context` is frozen when `render` runs, so a
-   component can't provide a service to its subtree. That is why `injectionKey`/`provide`/`inject` exist,
-   and why `useRouter()` is a runtime error instead of a type error.
+   component can't provide a service to its subtree. That is why sigil had its own `provide`/`inject`, and
+   why reading the router was a runtime error instead of a type error.
 3. The router hand-rolls a cache, a waiter list, a history and a scroll restorer that Effect already ships
    (`Cache`, `Latch`, scoped Layers). The hand-rolled history leaks its `popstate` listener.
 
@@ -16,19 +17,19 @@ Every claim marked (Tn) was proven with a scratch test. All 7 passed against the
 kept outside the repo at `/tmp/claude-1000/-tmp-dsh-claude-cli-Mv1qwJ/5a2333e4-f53f-4d75-9271-8b3b5e33df1c/scratchpad/tim/tim-review.test.tsx`. Sizes come from `bench/size/measure.ts --app`
 (minified + gzip).
 
-| #   | area                | sigil today                                                                                             | idiomatic Effect                                                                           | gain       | cost                                                                                        | verdict             |
-| --- | ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------- | ------------------- |
-| 1   | component failures  | `Effect.runSyncWith` throws; whole render dies (T2), page defect gives a blank page (T7)                | `runSyncExitWith` + an error boundary read from `Context`, rendered from the `Cause`       | high       | ~0                                                                                          | change              |
-| 2   | services / DI       | `Context` frozen at mount + `injectionKey`/`provide`/`inject`; router found at runtime (T1)             | per-component `Context`, `provideService(view)`, `Router` as a `Context.Service`           | high       | one `Context.add` per provider; `inject` and its keys deleted                               | change              |
-| 3   | router cache        | `Map` + `Clock` + `FiberMap` + sweep                                                                    | `Cache` (TTL = gcTime, in-flight sharing) + a timestamp for staleness                      | medium     | `Cache` alone is 12.0 kB gz, smaller than `FiberHandle` alone (13.1 kB): mostly shared core | change              |
-| 4   | router edges        | plain `History` that leaks `popstate` (T5); `navigate: void`; work in `addObserver`; waiter array       | `History` and scroll as scoped Layers; `navigate` returns an Effect; `Latch` for `settled` | medium     | small                                                                                       | change              |
-| 5   | lifetimes           | ambient global owner + a `Scope` per component; a `watch` made from a fiber outlives it (T3)            | `Scope` is the only component lifetime; the owner stays internal; a scoped `watch`         | medium     | none on the hot path                                                                        | change              |
-| 6   | machines            | `effect-machine`; Tabs runs a callback inside a transition (T4)                                         | fix Tabs now; try a small machine on `SubscriptionRef` + `FiberHandle`                     | medium     | Dialog + effect-machine 51.7 kB gz vs a plain Effect statechart 30.1 kB                     | experiment          |
-| 7   | SSE retry           | 3 `Ref`s + hand-written backoff                                                                         | `Stream.retry`/`repeat` + `Schedule.exponential` + `Schedule.modifyDelay`                  | low/medium | reset semantics need a TestClock test                                                       | change              |
-| 8   | router hygiene      | `type R = never` + casts, `JSON.stringify` keys and equality, `try/catch` JSON, `throw` in `Effect.gen` | `Data`/`Equal` keys, `Schema.UnknownFromJsonString`, `Effect.die`                          | low        | none                                                                                        | change when touched |
-| 9   | global counters     | `routeIds`, history `keys`, element `instances` at module level                                         | a per-render counter in a `Context.Reference`                                              | low        | none                                                                                        | change              |
-| 10  | signals in services | `Session`, `Market` expose sigil signals                                                                | keep for view-state services; `SubscriptionRef` for domain services                        | low        | a fiber per bridge                                                                          | keep                |
-| 11  | observability       | navigation spans; bodies untraced; page defects logged under `sigil.navigate`                           | optional `component("Name", body)` that uses `Effect.fn`                                   | low        | one span per named mount                                                                    | experiment          |
+| #   | area                | sigil today                                                                                             | idiomatic Effect                                                                           | gain       | cost                                                                                        | verdict             | status                              |
+| --- | ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------- |
+| 1   | component failures  | `Effect.runSyncWith` throws; whole render dies (T2), page defect gives a blank page (T7)                | `runSyncExitWith` + an error boundary read from `Context`, rendered from the `Cause`       | high       | ~0                                                                                          | change              | fixed                               |
+| 2   | services / DI       | `Context` frozen at mount + an owner-tree `provide`/`inject`; router found at runtime (T1)              | per-component `Context`, `provideService(view)`, `Router` as a `Context.Service`           | high       | one `Context.add` per provider; `inject` and its keys deleted                               | change              | fixed                               |
+| 3   | router cache        | `Map` + `Clock` + `FiberMap` + sweep                                                                    | `Cache` (TTL = gcTime, in-flight sharing) + a timestamp for staleness                      | medium     | `Cache` alone is 12.0 kB gz, smaller than `FiberHandle` alone (13.1 kB): mostly shared core | change              | fixed                               |
+| 4   | router edges        | plain `History` that leaks `popstate` (T5); `navigate: void`; work in `addObserver`; waiter array       | `History` and scroll as scoped Layers; `navigate` returns an Effect; `Latch` for `settled` | medium     | small                                                                                       | change              | fixed (scroll stays inline)         |
+| 5   | lifetimes           | ambient global owner + a `Scope` per component; a `watch` made from a fiber outlives it (T3)            | `Scope` is the only component lifetime; the owner stays internal; a scoped `watch`         | medium     | none on the hot path                                                                        | change              | fixed                               |
+| 6   | machines            | `effect-machine`; Tabs runs a callback inside a transition (T4)                                         | fix Tabs now; try a small machine on `SubscriptionRef` + `FiberHandle`                     | medium     | Dialog + effect-machine 51.7 kB gz vs a plain Effect statechart 30.1 kB                     | experiment          | Tabs fixed; machine experiment open |
+| 7   | SSE retry           | 3 `Ref`s + hand-written backoff                                                                         | `Stream.retry`/`repeat` + `Schedule.exponential` + `Schedule.modifyDelay`                  | low/medium | reset semantics need a TestClock test                                                       | change              | open                                |
+| 8   | router hygiene      | `type R = never` + casts, `JSON.stringify` keys and equality, `try/catch` JSON, `throw` in `Effect.gen` | `Data`/`Equal` keys, `Schema.UnknownFromJsonString`, `Effect.die`                          | low        | none                                                                                        | change when touched | open                                |
+| 9   | global counters     | `routeIds`, history `keys`, element `instances` at module level                                         | a per-render counter in a `Context.Reference`                                              | low        | none                                                                                        | change              | open                                |
+| 10  | signals in services | `Session`, `Market` expose sigil signals                                                                | keep for view-state services; `SubscriptionRef` for domain services                        | low        | a fiber per bridge                                                                          | keep                | kept                                |
+| 11  | observability       | navigation spans; bodies untraced; page defects logged under `sigil.navigate`                           | optional `component("Name", body)` that uses `Effect.fn`                                   | low        | one span per named mount                                                                    | experiment          | experiment                          |
 
 ## 1. Component failures are not Causes
 
@@ -75,7 +76,7 @@ parent provided is gone. T1: `Parent` wraps its body in `Effect.provideService(T
 `Child`, which reads `Theme`. The types still require `Theme` at `renderTree`, and at runtime the child
 fails. The types are honest, but the feature is missing.
 
-To fill the gap, `signal/core.ts:365-398` adds a second, untyped DI: `injectionKey`, `provide`, `inject`.
+To fill the gap, `signal/core.ts:365-398` adds a second, untyped DI: injection keys with `provide`/`inject`.
 It carries `RuntimeKey`, `RouterKey` and `DepthKey`. So the router, the dependency nearly every page
 uses, is the one dependency the compiler doesn't check. sigil's own test confirms it is a runtime throw
 (`test/errors.test.tsx:157`, "useRouter needs a router"). `effect/ui`'s Router doc states the opposite
@@ -107,7 +108,7 @@ const router = yield * Router
 
 `RouterView` becomes `provideService(Router, router)(Outlet())`. Outlet depth becomes a `Context.Reference`
 with default 0. `RuntimeKey` goes away, because the runtime is just "the current Context + Scope". Delete
-`injectionKey`/`provide`/`inject` and `Owner.provided`. Gain: one way to inject, subtree services
+the injection keys, `provide`/`inject` and `Owner.provided`. Gain: one way to inject, subtree services
 (themes, forms, per-dialog options) and a typed router. Cost: a `Context.add` per provider, which copies a
 small map and is cheap next to building DOM. `Link` gains `Router` in its `R`, and `RouterView` removes it.
 
@@ -140,7 +141,7 @@ ships `effect/ui`.
 
 ## 4. Router edges: History, navigate, settled
 
-- `History.browser()` (`router/history.ts:75`) adds a `popstate` listener at call time. Its `dispose` is
+- The browser history (`router/history.ts:75`) adds a `popstate` listener at call time. Its `dispose` is
   never called: `Router.make` only removes its own listener (`router.ts:672`). T5: after the app's Scope
   closes, 1 listener was added and 0 removed. Idiomatic: `History` is a `Context.Service` with
   `layerBrowser` (built with `Effect.acquireRelease`) and `layerMemory`, like `effect/ui`'s
@@ -226,35 +227,43 @@ connection (the current code resets on `execute`). The existing TestClock test i
 
 ## 8. Router hygiene (do it when touching the file)
 
-- `type R = never` (`router.ts:235`) plus casts on loaders and on the whole return value (`router.ts:368,
-425, 721`) erase the services the public type promises. Typed internally, `R` would be checked where
-  it's used.
-- `parseSearchValue` uses `try { JSON.parse }` (`route.ts:270`). Use
-  `Schema.decodeUnknownOption(Schema.UnknownFromJsonString)`.
-- `redirectOf` casts `as Redirect` after a tag check (`router.ts:157`). Use `Schema.is` or
-  `Predicate.isTagged` with the class type, or make `Redirect` a `Schema.TaggedError` and match it.
-- `checkPages` throws inside `Effect.gen` (`router.ts:192`). That is a defect, and it should read as one:
-  `return yield* Effect.die(...)`.
-- Search equality by `JSON.stringify` (`router.ts:450`, `route.ts:326`): use `Equal.equals` on `Data`
-  values.
+`type R = never` plus casts (`router.ts:235, 368, 425, 721`) erase the services the public type promises.
+`parseSearchValue` uses `try { JSON.parse }` (`route.ts:270`): use `Schema.UnknownFromJsonString`.
+`redirectOf` casts `as Redirect` (`router.ts:157`): match a `Schema.TaggedError`. `checkPages` throws inside
+`Effect.gen` (`router.ts:192`): `return yield* Effect.die(...)`. Search equality by `JSON.stringify`: `Equal`.
 
-## 9. Module-global counters
+## 9 to 11. Smaller points
 
-`routeIds` (`route.ts:336`), history `keys` (`history.ts:28`) and `instances` (`machine/machine.ts:29`)
-are module state. Element ids then depend on how many machines were created before, in the whole
-process: they differ between server and client, and change with test order. Idiomatic: a
-`Context.Reference<{ next(): number }>` made per render. Cost: none.
+- **Global counters**: `routeIds`, history `keys` and element `instances` are module state, so ids differ
+  between server and client and change with test order. A per-render `Context.Reference` counter fixes it.
+- **Signals in services** (`Session.user`, `Market.quotes`): fine for view state. A service a server or CLI
+  also uses should expose `SubscriptionRef`, bridged with `fromStream`, at a fiber each.
+- **Observability**: navigation spans are good. Bodies are now named in errors by their function's name; an
+  optional span per named component (`Effect.fn`) is still an experiment.
 
-## 10. Signals inside services (keep, with a rule)
+## Fixed
 
-`Session.user` (`examples/notes/src/Session.ts:14`) and `Market.quotes` are sigil signals in services:
-fine and fast for view state (2 text nodes per tick). A service a server or CLI also uses should expose
-`SubscriptionRef`, bridged with `fromStream(SubscriptionRef.changes(ref), initial)`, at a fiber each.
+Each fix came with a regression test that failed on the old code for the reason above and passes now.
+Tests that needed the new API had their setup (not their assertion) moved to it.
 
-## 11. Observability
+| finding | regression test                                                                                                                                                 | what changed                                                                                                                                                                                                                                                                                                                                             |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | `failures.test.tsx`: "a component body that fails is logged by name and its siblings still render"; "a page whose body dies renders its route's errorComponent" | bodies run with `runSyncExitWith`; `ErrorBoundary` (a `Context.Reference`) renders the `Cause`; a route's `errorComponent` is its page's boundary; unhandled: logged as `sigil: component "Name" failed` (`render`), or an uncaught error after the render (`renderUnsafe`)                                                                              |
+| 2       | `services.test.tsx`: "a view provides a service to its children"; `errors.test.tsx`: "a missing Router is a type error at render"                               | every owner carries its runtime (Context + Scope); `provideService(view, Tag, service)` removes `Tag` from `R`; `Router` is a `Context.Service` (`Router.layer`, `yield* Router`); the injection keys with `provide`/`inject`, the router hooks and the router provider removed. `Link`/`Outlet` stay service-free for JSX and check the Router at build |
+| 3, 4    | `router.test.tsx`: "navigate is an Effect that starts the navigation"; "the browser history removes its popstate listener when the app closes"                  | loaders go through `Cache` (in-flight sharing, TTL = gcTime, stale-while-revalidate by timestamp); `settled` is a `Latch`; `History` is a service with `layerBrowser` (scoped listener) and `layerMemory`; `navigate`/`invalidate`/`back` are Effects; post-navigation work runs in the navigation fiber                                                 |
+| 5       | `lifetime.test.ts`: "a watch created by a component's fiber stops with the component"                                                                           | a computation created in a component's fiber is owned by that component (found through `Fiber.getCurrent()`)                                                                                                                                                                                                                                             |
+| Tabs    | `kit.test.tsx`: "simulating tabs runs no user callback"                                                                                                         | `onValueChange` reported from state changes, like Dialog                                                                                                                                                                                                                                                                                                 |
 
-Navigation spans are good. Bodies have no name, so finding 1's errors can't say where they came from. An
-optional `component("NotePage", body)` wraps it in `Effect.fn("NotePage")`; unnamed ones stay free.
+Moving post-navigation work into the fiber exposed a re-entrancy bug: a redirect that settles synchronously
+started its next navigation inside `runNavigation`'s own call, which then interrupted it. The existing
+"redirects from beforeLoad" test caught it; the fiber now yields before following a redirect. The
+"closing the router Scope interrupts a preload's loader" test slept 10 ms and flaked under load; it now waits
+for the loader to start.
+
+Sizes (`bench/size/measure.ts`, min+gzip, before → after): router app 47.9 → 50.4 kB (`Cache`, `Latch`,
+Layers), `sigil-router` 43.1 → 45.5 kB, counter 16.2 → 14.3 kB and todo 17.1 → 15.2 kB (`makeRuntime` is
+now tree-shaken from service-free apps). Signal core: no change (A/B in one session, 13.4–13.9 ms old,
+13.2–13.7 ms new).
 
 ## Where sigil is already right
 
@@ -278,22 +287,8 @@ optional `component("NotePage", body)` wraps it in `Effect.fn("NotePage")`; unna
 
 ## If I wrote it
 
-The same three layers, with Effect as the only lifetime and the only DI:
-
-- **signal**: unchanged core (push-pull, owners internal). The Effect-facing API is scoped: `watchScoped`,
-  `resource`, `fromStream`, `action`, each `Effect<_, never, Scope>`. No `injectionKey`.
-- **render**: a component is `(props) => Child | Effect<Child, never, R>`, run with `runSyncExitWith` in
-  its own `Scope` and with its own `Context`. `provideService`/`provide(layer)` are view combinators that
-  extend the `Context` for a subtree and remove the service from `R`. `ErrorBoundary` and the id counter
-  are `Context.Reference`s. A failed body renders the nearest boundary from its `Cause`.
-- **router**: `Router`, `History` and `Scroll` are `Context.Service`s. `Router.layer({ root, pages })`
-  requires `History`, and `History.layerBrowser` / `History.layerMemory` provide it. Pages
-  `yield* Router`. Loaders run through a `Cache` keyed by `Data.struct`, `settled` is a `Latch`, and all
-  post-navigation work runs inside the navigation fiber. `navigate` returns an Effect.
-- **machines**: keep the kit's machine/connect/bind split. Fix Tabs. Run the 80-line experiment on
-  `SubscriptionRef` + `FiberHandle`, and drop effect-machine if it holds up: about 21 kB gz saved.
-- **main.ts**, unchanged in spirit:
-  `Layer.launch(App.pipe(Layer.provide([Router.layer({ root, pages }), History.layerBrowser, Notes.layer])))`.
-
-Net: a few hundred lines fewer, one DI, one lifetime, one failure model, and no new cost on the render hot
-path.
+Mostly what sigil is now: the synchronous signal core with owners kept internal; components run with
+`runSyncExitWith` in their own `Scope` and `Context`; `provideService` and `ErrorBoundary` for subtrees;
+`Router` and `History` as services wired in `main.ts` with `Layer.launch`; loaders through `Cache`. What is
+left: the global counters (9), SSE on a Schedule (7), router hygiene (8), and the 80-line machine experiment
+on `SubscriptionRef` + `FiberHandle` (6), which would save about 21 kB gz if it holds up.

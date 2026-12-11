@@ -46,19 +46,20 @@ const pages = [
   Route.page(loginRoute, () => h.p("Sign in")),
 ]
 
-const app = Effect.fnUntraced(function* (url: string, user?: string) {
-  const history = History.memory(url)
-  const router = yield* Router.make({
-    root: rootRoute,
-    history,
-    pages,
-    context: { user },
-  })
-  const container = document.createElement("div")
-  yield* render(RouterView({ router }), container)
-  yield* router.settled
-  return { container, history, router }
-})
+const app = (url: string, user?: string) =>
+  Effect.gen(function* () {
+    const router = yield* Router.make({
+      root: rootRoute,
+      pages,
+      context: { user },
+    })
+    const container = document.createElement("div")
+    yield* render(RouterView(), container).pipe(
+      Effect.provideService(Router, router),
+    )
+    yield* router.settled
+    return { container, history: yield* History, router }
+  }).pipe(Effect.provide(History.layerMemory(url)))
 
 it.live("nested routes render inside their layout's Outlet", () =>
   Effect.gen(function* () {

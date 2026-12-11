@@ -1,8 +1,7 @@
 import { Context, Effect, Schema, type Scope } from "effect"
 import { describe, expect, it } from "vitest"
 import { component, h, render, renderUnsafe } from "sigil/dom"
-import { History, Outlet, Route, Router, useRouter } from "sigil/router"
-import { inject, injectionKey, owner } from "sigil/signal"
+import { History, Link, Route, Router, RouterView } from "sigil/router"
 
 /** True when `A` and `B` are the same type. */
 type Equals<A, B> =
@@ -57,10 +56,12 @@ describe("mistakes", () => {
     })
     const program = Router.make({
       root: rootRoute,
-      history: History.memory("/"),
       pages: [Route.page(route, (match) => h.p(match.data))],
     })
-    const needs: Equals<Needs<typeof program>, Notes | Scope.Scope> = true
+    const needs: Equals<
+      Needs<typeof program>,
+      Notes | History | Scope.Scope
+    > = true
     void needs
   })
 
@@ -73,7 +74,9 @@ describe("mistakes", () => {
     expect(() =>
       Effect.runSync(
         Effect.scoped(
-          Router.make({ root, history: History.memory("/"), pages: [] }),
+          Router.make({ root, pages: [] }).pipe(
+            Effect.provide(History.layerMemory("/")),
+          ),
         ),
       ),
     ).toThrow(
@@ -81,22 +84,26 @@ describe("mistakes", () => {
     )
   })
 
-  it("router hooks outside a router say to render under RouterView", () => {
+  it("a missing Router is a type error at render; a Link outside one names the fix", () => {
+    const Page = component(() =>
+      Effect.gen(function* () {
+        const router = yield* Router
+        return h.p(() => router.location().pathname)
+      }),
+    )
+    const program = render(
+      h.main(RouterView(), Page()),
+      document.createElement("div"),
+    )
+    const needs: Equals<Needs<typeof program>, Router | Scope.Scope> = true
+    void needs
     expect(() =>
       renderUnsafe(
-        component(() => h.p(String(useRouter())))(),
+        Link({ to: rootRoute, children: "home" }),
         document.createElement("div"),
       ),
     ).toThrow(
-      "useRouter needs a router: render this component under <RouterView router={router} /> or <RouterProvider router={router}>",
-    )
-    void Outlet
-  })
-
-  it("inject without a provider names provide and the default", () => {
-    const Theme = injectionKey<string>("Theme")
-    expect(() => owner(() => inject(Theme))).toThrow(
-      'inject(Theme): nothing provided it above this owner. Call provide(Theme, value) in a parent, or give it a default: injectionKey("Theme", value)',
+      "Link needs a Router: render it inside RouterView(), or give it one with provideService(Router, router)",
     )
   })
 })

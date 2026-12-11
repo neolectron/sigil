@@ -57,13 +57,5 @@ const isSelected = selector(selected)
 
 ## Passing values down
 
-An **injection key** passes a value to everything created below, without props:
-
-```ts snippets/signals.test.ts
-const Theme = injectionKey<"light" | "dark">("Theme", "light")
-
-const seen = owner(() => {
-  provide(Theme, "dark")
-  return owner(() => inject(Theme))
-})
-```
+Signals have no injection of their own. A value that everything below needs is an Effect service, given to a
+subtree with `provideService` (see [Effects](02-effects.md#services-for-a-subtree)).

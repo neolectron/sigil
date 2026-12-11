@@ -1,4 +1,4 @@
-import { Context, Effect, Schema } from "effect"
+import { Context, Effect, Schema, Stream, SubscriptionRef } from "effect"
 import { Event, Machine, State } from "effect-machine"
 import { anatomy, Elements, type Handle } from "sigil/machine"
 
@@ -44,12 +44,11 @@ export const setup = (input: TabsInput | (() => TabsInput)) => {
 export const parts = anatomy("tabs", ["root", "list", "trigger", "content"])
 
 const select = (state: TabsState, value: string) =>
-  TabsOptions.useSync(({ current }) => {
-    const options = current()
-    if (value === state.value || !options.values.includes(value)) return state
-    options.onValueChange?.(value)
-    return TabsState.Ready({ value })
-  })
+  TabsOptions.useSync(({ current }) =>
+    value === state.value || !current().values.includes(value)
+      ? state
+      : TabsState.Ready({ value }),
+  )
 
 export const machine = Machine.make({
   state: TabsState,
@@ -82,6 +81,19 @@ export const machine = Machine.make({
                 : index - 1
       return select(state, values[target]!)
     }),
+  )
+  // Reports each new selection (not the initial one) from state changes, like Dialog's onOpenChange.
+  .background(({ self }) =>
+    TabsOptions.use(({ current }) =>
+      SubscriptionRef.changes(self.state).pipe(
+        Stream.map((state) => state.value),
+        Stream.drop(1),
+        Stream.changes,
+        Stream.runForEach((value) =>
+          Effect.sync(() => current().onValueChange?.(value)),
+        ),
+      ),
+    ),
   )
   // Keyboard navigation: when focus is on one of these tabs, it follows the selection. Read from state
   // changes, so it works whenever the renderer delivers the event, and never steals focus from elsewhere.

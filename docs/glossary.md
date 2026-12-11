@@ -15,35 +15,36 @@ page and on guide snippets that no longer match the code.
   (`renderUnsafe`, `mountUnsafe`, `renderTreeUnsafe`); it accepts only views that need no service. The name
   without the suffix is a scoped Effect that requires the view's services and disposes it when its Scope
   closes (`render`, `mount`, `renderTree`). This is Effect's own convention (`Scope.makeUnsafe`).
-- **`use` prefix**: reads from the current owner, or ties something to its lifetime (`useRouter`, `usePending`,
-  `useMachine`). It only works while a view is being built.
+- **`use` prefix**: ties something to the current component's lifetime (`useMachine`). It only works while a
+  view is being built.
 - **"render" vs "mount"**: `mount` takes a host; `render` is mount with a specific host (`render` for the DOM,
   `renderTree` and `renderToString` for the tree, `renderTerminal` for the terminal).
 
 ## Reactivity — `sigil/signal`
 
-| Term              | Meaning                                                                                                                              | Code                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| **signal**        | A writable value. Reading it inside a computed or a watcher subscribes.                                                              | `signal(0)`, `.set`, `.update`, `.peek`                             |
-| **accessor**      | Any function that returns a reactive value: a signal, a computed, `() => a() + 1`.                                                   | `Accessor<A>`                                                       |
-| **computed**      | A lazy, cached derivation of other accessors.                                                                                        | `computed(() => …)`                                                 |
-| **watcher**       | A computation that reruns when what it read changes. Created by `watch`. Used for side effects on the DOM or the outside world.      | `watch(() => …)`                                                    |
-| **batch**         | Several writes, one rerun of each affected watcher.                                                                                  | `batch(() => …)`                                                    |
-| **untrack**       | Read without subscribing. `signal.peek()` does it for one signal.                                                                    | `untrack(fn)`                                                       |
-| **owner**         | A node of the ownership tree. Computations, components and list rows are owners; disposing one disposes everything created under it. | `owner((dispose) => …)`, `Owner`, `getOwner`, `runWithOwner`        |
-| **cleanup**       | A function run when its owner reruns or is disposed.                                                                                 | `onCleanup(fn)`                                                     |
-| **selector**      | `isSelected(key)` that notifies only keys whose answer changed.                                                                      | `selector(source)`                                                  |
-| **injection key** | A typed key for a value passed down the owner tree.                                                                                  | `injectionKey(name, default)`, `provide(key, value)`, `inject(key)` |
+| Term         | Meaning                                                                                                                              | Code                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| **signal**   | A writable value. Reading it inside a computed or a watcher subscribes.                                                              | `signal(0)`, `.set`, `.update`, `.peek`                      |
+| **accessor** | Any function that returns a reactive value: a signal, a computed, `() => a() + 1`.                                                   | `Accessor<A>`                                                |
+| **computed** | A lazy, cached derivation of other accessors.                                                                                        | `computed(() => …)`                                          |
+| **watcher**  | A computation that reruns when what it read changes. Created by `watch`. Used for side effects on the DOM or the outside world.      | `watch(() => …)`                                             |
+| **batch**    | Several writes, one rerun of each affected watcher.                                                                                  | `batch(() => …)`                                             |
+| **untrack**  | Read without subscribing. `signal.peek()` does it for one signal.                                                                    | `untrack(fn)`                                                |
+| **owner**    | A node of the ownership tree. Computations, components and list rows are owners; disposing one disposes everything created under it. | `owner((dispose) => …)`, `Owner`, `getOwner`, `runWithOwner` |
+| **cleanup**  | A function run when its owner reruns or is disposed.                                                                                 | `onCleanup(fn)`                                              |
+| **selector** | `isSelected(key)` that notifies only keys whose answer changed.                                                                      | `selector(source)`                                           |
 
 ## Effect — `sigil/signal`
 
-| Term               | Meaning                                                                                                                                                            | Code                                              |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| **services**       | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                       | `View<Tag, R>`, `ServicesOf<C>`                   |
-| **component body** | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope. | `component(() => Effect.gen(function* () { … }))` |
-| **resource**       | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                  | `yield* resource(key, load)`                      |
-| **action**         | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                                                    | `yield* action(fn)`                               |
-| **AsyncResult**    | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                | `effect/reactivity`                               |
+| Term                | Meaning                                                                                                                                                            | Code                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| **subtree service** | A service given to the components inside one view; it leaves that view's `R`. The only way to pass a value down without props.                                     | `provideService(view, Tag, service)`              |
+| **error boundary**  | What a component renders when its body fails or waits: a function of the `Cause`. A route's `errorComponent` is its page's.                                        | `ErrorBoundary`                                   |
+| **services**        | The Effect `Context` a component body runs with. A view's type carries the services it needs; `render`/`mount` require them.                                       | `View<Tag, R>`, `ServicesOf<C>`                   |
+| **component body**  | The function of a component; when it returns an Effect, it may `yield*` services and runs with a Scope closed on removal, a child of its parent component's Scope. | `component(() => Effect.gen(function* () { … }))` |
+| **resource**        | An `AsyncResult` that reloads when its key changes; a new key interrupts the old fiber, the old value stays with `waiting: true`.                                  | `yield* resource(key, load)`                      |
+| **action**          | An Effect-returning function bound to the UI: `run`, `result`, `pending`; the latest call wins.                                                                    | `yield* action(fn)`                               |
+| **AsyncResult**     | Effect's `Initial \| Success \| Failure` with a `waiting` flag. Every async value in sigil uses it.                                                                | `effect/reactivity`                               |
 
 ## Server-sent events — `sigil/sse`
 
@@ -104,10 +105,10 @@ module. `sigil/machine` only adds the renderer side.
 | **match**                      | One route of the current branch with its params, search, data and status. Kept while its **match id** (route, own params, loaderDeps) stays the same. | `Match`                                               |
 | **page**                       | What a route renders: a function of its match handle, or a lazily loaded one. A route with no page renders its children.                              | `Route.page(route, (match) => …)`, `Route.lazy`       |
 | **match handle**               | The typed accessors of one match that its page receives: `data`, `params`, `search`, `context`, `setSearch`. Pass it down as a prop.                  | `MatchHandle<typeof route>`                           |
-| **router**                     | Runs navigations: matching, beforeLoad, loaders, cache, pending UI. Requires the services of every page and loader.                                   | `yield* Router.make({ root, history, pages })`        |
-| **history**                    | Where the URL lives: the browser or memory.                                                                                                           | `History.browser()`, `History.memory(url)`            |
+| **router**                     | Runs navigations: matching, beforeLoad, loaders, cache, pending UI. Requires the services of every page and loader.                                   | `Router.layer({ root, pages })`, `yield* Router`      |
+| **history**                    | Where the URL lives: the browser or memory.                                                                                                           | `History.layerBrowser`, `History.layerMemory(url)`    |
 | **preload**                    | Loading a route before navigating; on hover/focus after 50 ms by default.                                                                             | `router.preload(href)`, `Link`                        |
-| **pending**                    | A navigation still loading; the old page stays until `pendingMs`, then the pending component shows.                                                   | `router.pending`, `usePending()`                      |
+| **pending**                    | A navigation still loading; the old page stays until `pendingMs`, then the pending component shows.                                                   | `router.pending`                                      |
 | **redirect / not found**       | Failures a beforeLoad or loader returns to send the user elsewhere or show the nearest not-found component.                                           | `Route.redirect(href)`, `Route.notFound()`            |
 | **Outlet / Link / RouterView** | Where a layout draws its child; a typed preloading link; the root of a routed app.                                                                    |                                                       |
 
@@ -140,7 +141,7 @@ module. `sigil/machine` only adds the renderer side.
 | `startSync`, `startUnsafe`, `Machine.start` (sigil)         | `useMachine`, or effect-machine's `Machine.spawn`            |
 | `mountScoped`                                               | `mount` (Effect)                                             |
 | `root(` from `sigil/signal`                                 | `owner(`                                                     |
-| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `injectionKey`, `InjectionKey`, `provide`, `inject`          |
+| `contextKey`, `ContextKey`, `provideContext`, `readContext` | `provideService(view, Tag, service)`                         |
 | `MachineScope`, a machine's `scope`, `Machine.Elements`     | `Elements`, `elements`                                       |
 | `Machine.Service`, `Machine.Actor`, a machine's `service`   | effect-machine `ActorRef`, `handle.actor`                    |
 | `Machine.Handle`, `Machine.anatomy`                         | `Handle`, `anatomy` from `sigil/machine`                     |
@@ -153,3 +154,7 @@ module. `sigil/machine` only adds the renderer side.
 | `useMatch(route)`                                           | the match a page receives: `Route.page(route, (match) => …)` |
 | `fork(effect)` (sigil)                                      | `yield* Effect.forkScoped(effect)` in a component body       |
 | `services()`, `ServicesKey`                                 | the services in a view's type, `View<Tag, R>`                |
+| `injectionKey`, `provide` / `inject` (sigil)                | `provideService(view, Tag, service)`, `yield* Tag`           |
+| `useRouter()`, `usePending()`, `RouterProvider`             | `yield* Router`, `router.pending`, `provideService`          |
+| `History.browser()`, `History.memory(url)`                  | `History.layerBrowser`, `History.layerMemory(url)`           |
+| `RouterView({ router })`                                    | `RouterView()` with the `Router` service                     |

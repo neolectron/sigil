@@ -1,4 +1,4 @@
-import { Context, type Effect, type Scope } from "effect"
+import type { Effect, Scope } from "effect"
 import { mount, runtimeUnsafe } from "../render/scoped.ts"
 import {
   type Child,
@@ -145,8 +145,7 @@ export const renderUnsafe = <C extends Child>(
           >
         }),
   container: Node,
-): (() => void) =>
-  mountUnsafe(domHost, child, n(container), runtimeUnsafe(Context.empty()))
+): (() => void) => mountUnsafe(domHost, child, n(container), runtimeUnsafe())
 
 /** Renders into a DOM container for the lifetime of the Scope; requires the view's services. */
 export const render = <C extends Child>(

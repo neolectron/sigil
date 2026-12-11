@@ -8,14 +8,10 @@ class Notes extends Context.Service<
 >()("dx/Notes") {}
 
 const root = Route.root({ loader: () => Notes.use((notes) => notes.title) })
-const App = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const router = yield* Router.make({
-      root,
-      history: History.memory("/"),
-      pages: [Route.page(root, (match) => match.data())],
-    })
-    yield* render(RouterView({ router }), document.body)
-  }),
+const App = Layer.effectDiscard(render(RouterView(), document.body)).pipe(
+  Layer.provide(
+    Router.layer({ root, pages: [Route.page(root, (match) => match.data())] }),
+  ),
+  Layer.provide(History.layerMemory("/")),
 )
 export const app = Layer.launch(App).pipe(Effect.runFork)

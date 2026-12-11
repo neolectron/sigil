@@ -4,7 +4,7 @@ Short pages, one concept each. Every code block is copied from a test in [`snipp
 `pnpm test` runs and `pnpm check` compares with the page, so the examples cannot drift from the code. Words
 follow the [glossary](../glossary.md).
 
-1. [Signals](01-signals.md): signal, computed, watch, owner, selector, provide / inject
+1. [Signals](01-signals.md): signal, computed, watch, owner, selector
 2. [Effects](02-effects.md): component bodies as Effects, services, resource, action
 3. [Views](03-views.md): the `h` builder, typed children, component, Show, For
 4. [Hosts](04-hosts.md): one view, any host

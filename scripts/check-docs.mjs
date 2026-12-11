@@ -57,8 +57,16 @@ const retired = [
     "owner from sigil/signal",
   ],
   [
-    /\b(?:contextKey|ContextKey|provideContext|readContext)\b/,
-    "injectionKey / InjectionKey / provide / inject",
+    /\b(?:contextKey|ContextKey|provideContext|readContext|injectionKey|InjectionKey)\b/,
+    "provideService(view, Tag, service)",
+  ],
+  [
+    /\b(?:useRouter|usePending)\(|<RouterProvider router=|\bRouterView\(\{ router/,
+    "yield* Router / router.pending / provideService / RouterView()",
+  ],
+  [
+    /\bHistory\.(?:browser|memory)\(/,
+    "History.layerBrowser / History.layerMemory(url)",
   ],
   [
     /\bMachineScope\b|\bscope\.(?:id|element)\(/,

@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { type Route, useRouter } from "sigil/router"
+import { type Route, Router } from "sigil/router"
 import { action, signal } from "sigil/signal"
 import { Session } from "../Session.ts"
 import { loginRoute } from "../routes.tsx"
@@ -8,13 +8,13 @@ import { styles } from "../styles.ts"
 export default Effect.fnUntraced(function* (
   match: Route.MatchHandle<typeof loginRoute>,
 ) {
-  const router = useRouter()
+  const router = yield* Router
   const name = signal("ada")
   const signIn = yield* action(() =>
     Effect.gen(function* () {
       const session = yield* Session
       yield* session.signIn(name.peek())
-      router.navigate(match.search().redirect ?? "/", { replace: true })
+      yield* router.navigate(match.search().redirect ?? "/", { replace: true })
     }),
   )
   return (

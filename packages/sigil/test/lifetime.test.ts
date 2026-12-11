@@ -2,7 +2,7 @@ import { it } from "@effect/vitest"
 import { Effect } from "effect"
 import { expect } from "vitest"
 import { component, h } from "sigil/dom"
-import { action, resource, signal } from "sigil/signal"
+import { action, resource, signal, watch } from "sigil/signal"
 import { renderTree } from "sigil/tree"
 
 const slowly = (log: Array<string>, message: string) =>
@@ -69,5 +69,28 @@ it.live("closing the render Scope waits for an action in flight", () =>
     yield* Effect.scoped(renderTree(Saver()))
     log.push("render Scope closed")
     expect(log).toEqual(["save stopped", "render Scope closed"])
+  }),
+)
+
+it.live("a watch created by a component's fiber stops with the component", () =>
+  Effect.gen(function* () {
+    const source = signal(0)
+    const runs: Array<number> = []
+    const Ticker = component(() =>
+      Effect.gen(function* () {
+        yield* Effect.forkScoped(
+          Effect.sleep(5).pipe(
+            Effect.andThen(Effect.sync(() => watch(() => runs.push(source())))),
+          ),
+        )
+        return h.p("ticker")
+      }),
+    )
+    yield* Effect.scoped(
+      renderTree(Ticker()).pipe(Effect.andThen(Effect.sleep(20))),
+    )
+    source.set(1)
+    source.set(2)
+    expect(runs).toEqual([0])
   }),
 )

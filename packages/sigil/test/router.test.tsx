@@ -1,17 +1,18 @@
-import { Cause, Data, DateTime, Effect, Exit, Schema, Scope } from "effect"
+import {
+  Cause,
+  Data,
+  DateTime,
+  Effect,
+  Exit,
+  Latch,
+  Schema,
+  Scope,
+} from "effect"
 import { TestClock } from "effect/testing"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
-import { render, renderUnsafe } from "sigil/dom"
-import {
-  History,
-  Link,
-  Outlet,
-  Route,
-  Router,
-  RouterProvider,
-  RouterView,
-} from "sigil/router"
+import { provideService, render, renderUnsafe } from "sigil/dom"
+import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 
 const calls: Record<string, number> = {}
 const count = (name: string) => {
@@ -101,20 +102,20 @@ const pages = [
 ] as const
 
 const setup = (url: string, user?: string) => {
-  const history = History.memory(url)
   const scope = Scope.makeUnsafe()
   const container = document.createElement("div")
-  const router = Effect.runSync(
+  const { router, history } = Effect.runSync(
     Effect.gen(function* () {
       const router = yield* Router.make({
         root: rootRoute,
-        history,
         pages,
         context: { user },
       })
-      yield* render(<RouterView router={router} />, container)
-      return router
-    }).pipe(Scope.provide(scope)),
+      yield* render(RouterView(), container).pipe(
+        Effect.provideService(Router, router),
+      )
+      return { router, history: yield* History }
+    }).pipe(Effect.provide(History.layerMemory(url)), Scope.provide(scope)),
   )
   cleanups.push(() => Effect.runSync(Scope.close(scope, Exit.void)))
   return { router, history, container, settled: router.settled }
@@ -141,7 +142,7 @@ describe("router", () => {
       const { container, router, settled } = setup("/posts/1")
       yield* settled
       const ul = container.querySelector("ul")
-      router.navigate(postRoute.href({ params: { id: 2 } }))
+      yield* router.navigate(postRoute.href({ params: { id: 2 } }))
       yield* settled
       expect(container.querySelector("h1")?.textContent).toBe("Post 2")
       expect(container.querySelector("ul")).toBe(ul)
@@ -186,17 +187,17 @@ describe("router", () => {
       const link = document.createElement("div")
       container.append(link)
       renderUnsafe(
-        <RouterProvider router={router}>
-          <Link to={postRoute} params={{ id: 7 }}>
-            seven
-          </Link>
-        </RouterProvider>,
+        provideService(
+          Link({ to: postRoute, params: { id: 7 }, children: "seven" }),
+          Router,
+          router,
+        ),
         link,
       )
       router.preload(postRoute.href({ params: { id: 7 } }))
       yield* Effect.sleep(router.defaults.preloadDelay + 30)
       expect(calls["post 7"]).toBe(1)
-      router.navigate("/posts/7")
+      yield* router.navigate("/posts/7")
       yield* settled
       expect(container.querySelector("h1")?.textContent).toBe("Post 7")
       expect(calls["post 7"]).toBe(1)
@@ -207,9 +208,9 @@ describe("router", () => {
     Effect.gen(function* () {
       const { container, router, settled } = setup("/")
       yield* settled
-      router.navigate("/posts/99")
+      yield* router.navigate("/posts/99")
       yield* Effect.sleep(20)
-      router.navigate("/posts/3")
+      yield* router.navigate("/posts/3")
       yield* settled
       expect(interrupted).toEqual(["post 99"])
       expect(container.querySelector("h1")?.textContent).toBe("Post 3")
@@ -224,9 +225,9 @@ describe("router", () => {
         yield* settled
         router.preload("/posts/99")
         yield* Effect.sleep(router.defaults.preloadDelay + 10)
-        router.navigate("/posts/99")
+        yield* router.navigate("/posts/99")
         yield* Effect.sleep(20)
-        router.navigate("/posts/3")
+        yield* router.navigate("/posts/3")
         yield* settled
         expect(container.querySelector("h1")?.textContent).toBe("Post 3")
         yield* Effect.sleep(250)
@@ -238,7 +239,7 @@ describe("router", () => {
     Effect.gen(function* () {
       const { container, router, settled } = setup("/")
       yield* settled
-      router.navigate("/slow")
+      yield* router.navigate("/slow")
       yield* Effect.sleep(5)
       expect(container.textContent).toContain("home")
       yield* Effect.sleep(30)
@@ -270,9 +271,11 @@ describe("router", () => {
       const holder = document.createElement("div")
       container.append(holder)
       renderUnsafe(
-        <RouterProvider router={router}>
-          <Link to={postsRoute}>posts</Link>
-        </RouterProvider>,
+        provideService(
+          Link({ to: postsRoute, children: "posts" }),
+          Router,
+          router,
+        ),
         holder,
       )
       expect(holder.querySelector("a")?.getAttribute("data-status")).toBe(
@@ -289,11 +292,12 @@ describe("router lifetime, errors, links and traces", () => {
   it.live("closing the router Scope interrupts a preload's loader", () =>
     Effect.gen(function* () {
       const log: Array<string> = []
+      const started = yield* Latch.make(false)
       const root = Route.root()
       const slow = Route.make(root, {
         path: "slow",
         loader: () =>
-          Effect.sleep(60).pipe(
+          Effect.andThen(started.open, Effect.sleep(60)).pipe(
             Effect.andThen(Effect.sync(() => log.push("loaded"))),
             Effect.onInterrupt(() =>
               Effect.sync(() => log.push("interrupted")),
@@ -303,12 +307,11 @@ describe("router lifetime, errors, links and traces", () => {
       const scope = yield* Scope.make()
       const router = yield* Router.make({
         root,
-        history: History.memory("/"),
         pages: [Route.page(slow, () => "slow")],
         defaults: { preloadDelay: 0 },
-      }).pipe(Scope.provide(scope))
+      }).pipe(Effect.provide(History.layerMemory("/")), Scope.provide(scope))
       router.preload("/slow")
-      yield* Effect.sleep(10)
+      yield* started.await
       yield* Scope.close(scope, Exit.void)
       expect(log).toEqual(["interrupted"])
       yield* Effect.sleep(80)
@@ -326,10 +329,9 @@ describe("router lifetime, errors, links and traces", () => {
       })
       const router = yield* Router.make({
         root,
-        history: History.memory("/"),
         pages: [Route.page(item, () => "item")],
         defaults: { preloadDelay: 50 },
-      })
+      }).pipe(Effect.provide(History.layerMemory("/")))
       yield* router.settled
       router.preload("/item")
       yield* TestClock.adjust(49)
@@ -361,24 +363,27 @@ describe("router lifetime, errors, links and traces", () => {
           path: "dying",
           loader: () => Effect.die("bug"),
         })
-        const history = History.memory("/failing")
         const container = document.createElement("div")
         const scope = yield* Scope.make()
         const router = yield* Effect.gen(function* () {
           const router = yield* Router.make({
             root,
-            history,
             pages: [
               Route.page(failing, () => "never"),
               Route.page(dying, () => "never"),
             ],
           })
-          yield* render(<RouterView router={router} />, container)
+          yield* render(RouterView(), container).pipe(
+            Effect.provideService(Router, router),
+          )
           return router
-        }).pipe(Scope.provide(scope))
+        }).pipe(
+          Effect.provide(History.layerMemory("/failing")),
+          Scope.provide(scope),
+        )
         yield* router.settled
         expect(container.textContent).toBe("failed: Boom no disk")
-        router.navigate("/dying")
+        yield* router.navigate("/dying")
         yield* router.settled
         expect(container.textContent).toBe("defect")
         yield* Scope.close(scope, Exit.void)
@@ -404,7 +409,6 @@ describe("router lifetime, errors, links and traces", () => {
       const router = yield* Effect.gen(function* () {
         const router = yield* Router.make({
           root,
-          history: History.memory(href),
           pages: [
             Route.page(
               day,
@@ -413,9 +417,11 @@ describe("router lifetime, errors, links and traces", () => {
             ),
           ],
         })
-        yield* render(<RouterView router={router} />, container)
+        yield* render(RouterView(), container).pipe(
+          Effect.provideService(Router, router),
+        )
         return router
-      }).pipe(Scope.provide(scope))
+      }).pipe(Effect.provide(History.layerMemory(href)), Scope.provide(scope))
       yield* router.settled
       expect(container.textContent).toBe(
         "2026-12-11T00:00:00.000Z 2026-12-12T00:00:00.000Z",
@@ -445,12 +451,69 @@ describe("router lifetime, errors, links and traces", () => {
         const scope = yield* Scope.make()
         const router = yield* Router.make({
           root,
-          history: History.memory("/traced"),
           pages: [Route.page(traced, () => "traced")],
-        }).pipe(Scope.provide(scope))
+        }).pipe(
+          Effect.provide(History.layerMemory("/traced")),
+          Scope.provide(scope),
+        )
         yield* router.settled
         expect(spans).toEqual(["sigil.loader", "sigil.navigate"])
         yield* Scope.close(scope, Exit.void)
+      }),
+  )
+
+  it.live("navigate is an Effect that starts the navigation", () =>
+    Effect.gen(function* () {
+      const { container, router, settled } = setup("/posts/1")
+      yield* settled
+      yield* router.navigate(postRoute.href({ params: { id: 2 } }))
+      yield* settled
+      expect(container.querySelector("h1")?.textContent).toBe("Post 2")
+    }),
+  )
+
+  it.live(
+    "the browser history removes its popstate listener when the app closes",
+    () =>
+      Effect.gen(function* () {
+        const added: Array<string> = []
+        const removed: Array<string> = []
+        const add = window.addEventListener.bind(window)
+        const remove = window.removeEventListener.bind(window)
+        window.addEventListener = (
+          type: string,
+          listener: EventListenerOrEventListenerObject,
+        ) => {
+          added.push(type)
+          add(type, listener)
+        }
+        window.removeEventListener = (
+          type: string,
+          listener: EventListenerOrEventListenerObject,
+        ) => {
+          removed.push(type)
+          remove(type, listener)
+        }
+        const root = Route.root()
+        const index = Route.make(root, { path: "/" })
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const router = yield* Router.make({
+              root,
+              pages: [Route.page(index, () => "index")],
+            })
+            yield* router.settled
+          }).pipe(Effect.provide(History.layerBrowser)),
+        ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              window.addEventListener = add
+              window.removeEventListener = remove
+            }),
+          ),
+        )
+        expect(added.filter((type) => type === "popstate")).toHaveLength(1)
+        expect(removed.filter((type) => type === "popstate")).toHaveLength(1)
       }),
   )
 })

@@ -19,4 +19,4 @@ export {
   type View,
   withHost,
 } from "./view.ts"
-export { makeRuntime, mount } from "./scoped.ts"
+export { ErrorBoundary, makeRuntime, mount, provideService } from "./scoped.ts"

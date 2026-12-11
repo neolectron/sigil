@@ -7,16 +7,15 @@ import { TodoPage } from "./TodoPage.ts"
 import { Todos } from "./Todos.ts"
 
 const App = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const router = yield* Router.make({
-      root: rootRoute,
-      history: History.browser(),
-      pages: [Route.page(todosRoute, TodoPage)],
-    })
-    yield* render(RouterView({ router }), document.getElementById("app")!)
-  }),
+  render(RouterView(), document.getElementById("app")!),
 ).pipe(
-  Layer.provide(Todos.layer),
+  Layer.provide(
+    Router.layer({
+      root: rootRoute,
+      pages: [Route.page(todosRoute, TodoPage)],
+    }),
+  ),
+  Layer.provide([History.layerBrowser, Todos.layer]),
   Layer.provide(KeyValueStore.layerStorage(() => localStorage)),
 )
 

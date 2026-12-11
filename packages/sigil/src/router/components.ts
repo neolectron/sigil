@@ -1,26 +1,18 @@
-import { Cause, type Scope } from "effect"
-import {
-  type Accessor,
-  computed,
-  type InjectionKey,
-  injectionKey,
-  provide,
-  inject,
-  untrack,
-  watch,
-} from "../signal/core.ts"
+import { Cause, Context, Effect, Option, type Scope } from "effect"
+import { computed, untrack, watch } from "../signal/core.ts"
+import { ErrorBoundary } from "../render/scoped.ts"
 import {
   type Child,
   component,
+  currentContext,
   element,
   nodes,
   type Props,
   type ServiceFreeChild,
-  type ServicesOf,
   type View,
   view,
+  withRuntime,
 } from "../render/view.ts"
-import { RuntimeKey } from "../signal/services.ts"
 import type { Location } from "./history.ts"
 import {
   type AnyRoute,
@@ -31,26 +23,26 @@ import {
   printHref,
   type SearchOf,
 } from "./route.ts"
-import type { Match, Router } from "./router.ts"
+import { type Match, Router, type RouterShape } from "./router.ts"
 
-export const RouterKey = injectionKey<Router>("sigil/Router")
-const OptionalRouterKey: InjectionKey<Router | null> = {
-  id: RouterKey.id,
-  defaultValue: null,
-}
-const DepthKey = injectionKey<number>("sigil/OutletDepth", 0)
+/** How many Outlets are above: which match an Outlet renders. */
+const OutletDepth = Context.Reference<number>("sigil/router/OutletDepth", {
+  defaultValue: () => 0,
+})
 
-/** The router provided by `RouterView` or `RouterProvider`; `caller` names the hook in the error. */
-const routerFor = (caller: string): Router => {
-  const router = inject(OptionalRouterKey)
-  if (router === null)
+/**
+ * The router for `Link` and `Outlet`. They are service-free so JSX can use
+ * them (JSX cannot carry services), so they read it at build time; pages and
+ * components read it typed, with `yield* Router`.
+ */
+const routerFor = (caller: string): RouterShape => {
+  const router = Context.getOption(currentContext(caller), Router)
+  if (Option.isNone(router))
     throw new Error(
-      `${caller} needs a router: render this component under <RouterView router={router} /> or <RouterProvider router={router}>`,
+      `${caller} needs a Router: render it inside RouterView(), or give it one with provideService(Router, router)`,
     )
-  return router
+  return router.value
 }
-
-export const useRouter = (): Router => routerFor("useRouter")
 
 const nearest = <
   K extends "pendingComponent" | "errorComponent" | "notFoundComponent",
@@ -67,44 +59,58 @@ const nearest = <
 
 /** Draws one match: its component, or its pending / error / not-found state. */
 const renderMatch =
-  (router: Router, match: Match, depth: number): ServiceFreeChild =>
+  (router: RouterShape, match: Match, depth: number): ServiceFreeChild =>
   () => {
     const status = match.status()
-    return view(() => {
-      provide(DepthKey, depth + 1)
-      return untrack(() => {
-        if (status === "pending")
-          return nodes(nearest(match.route, "pendingComponent")?.())
-        if (status === "notFound") {
-          const NotFoundComponent = nearest(match.route, "notFoundComponent")
-          return nodes(
-            NotFoundComponent === undefined ? "Not found" : NotFoundComponent(),
-          )
-        }
-        if (status === "error") {
-          const ErrorComponent = nearest(match.route, "errorComponent")
-          const cause = match.cause.peek() ?? Cause.empty
-          return nodes(
-            ErrorComponent === undefined
-              ? `Error: ${String(Cause.squash(cause))}`
-              : ErrorComponent({ cause, reset: () => router.invalidate() }),
-          )
-        }
-        return nodes(() => {
-          const page = match.component()
-          return page === undefined
-            ? Outlet()
-            : untrack(() =>
-                component(
-                  page as (handle: MatchHandle<AnyTypedRoute>) => Child,
-                )(handleOf(router, match)),
+    const ErrorComponent = nearest(match.route, "errorComponent")
+    const reset = () => Effect.runSync(router.invalidate)
+    const showError = (cause: Cause.Cause<unknown>): Child =>
+      ErrorComponent === undefined
+        ? `Error: ${String(Cause.squash(cause))}`
+        : ErrorComponent({ cause, reset })
+    return view(() =>
+      withRuntime(
+        (runtime) =>
+          runtime.provide((context) =>
+            Context.add(
+              Context.add(context, OutletDepth, depth + 1),
+              ErrorBoundary,
+              ({ cause }) => showError(cause),
+            ),
+          ),
+        () =>
+          untrack(() => {
+            if (status === "pending")
+              return nodes(nearest(match.route, "pendingComponent")?.())
+            if (status === "notFound") {
+              const NotFoundComponent = nearest(
+                match.route,
+                "notFoundComponent",
               )
-        })
-      })
-    })
+              return nodes(
+                NotFoundComponent === undefined
+                  ? "Not found"
+                  : NotFoundComponent(),
+              )
+            }
+            if (status === "error")
+              return nodes(showError(match.cause.peek() ?? Cause.empty))
+            return nodes(() => {
+              const page = match.component()
+              return page === undefined
+                ? Outlet()
+                : untrack(() =>
+                    component(
+                      page as (handle: MatchHandle<AnyTypedRoute>) => Child,
+                    )(handleOf(router, match)),
+                  )
+            })
+          }),
+      ),
+    )
   }
 
-const MatchAt = (router: Router, depth: number): ServiceFreeChild => {
+const MatchAt = (router: RouterShape, depth: number): ServiceFreeChild => {
   const match = computed(() => router.matches()[depth])
   const unmatched = computed(
     () =>
@@ -129,44 +135,45 @@ const MatchAt = (router: Router, depth: number): ServiceFreeChild => {
 
 /** Renders the child match of the route that renders it. */
 export const Outlet: () => View<string, Scope.Scope> = component(
-  (): ServiceFreeChild => MatchAt(routerFor("Outlet"), inject(DepthKey)),
+  function Outlet(): ServiceFreeChild {
+    return MatchAt(
+      routerFor("Outlet"),
+      Context.get(currentContext("Outlet"), OutletDepth),
+    )
+  },
 )
 
-/** Makes `router` available to Links and `usePending` outside the RouterView, such as in portals. */
-export const RouterProvider = <C extends Child>(props: {
-  readonly router: Router
-  readonly children: C
-}): View<string, ServicesOf<C>> =>
-  view<string, ServicesOf<C>>(() => {
-    provide(RouterKey, props.router)
-    return nodes(props.children)
-  })
-
 /**
- * The root of a routed app: provides the router, runs pages with the services
- * `Router.make` was given, and keeps the document title in sync.
+ * The root of a routed app: renders the matches of the `Router` service,
+ * runs pages with the services `Router.make` was given, and keeps the
+ * document title in sync. It needs `Router`, so a missing one is a type error
+ * at `render`.
  */
-export const RouterView = (props: {
-  readonly router: Router
-}): View<string, never> =>
+export const RouterView = (): View<string, Router> =>
   view(() => {
-    provide(RouterKey, props.router)
-    provide(RuntimeKey, props.router.runtime)
-    provide(DepthKey, 0)
-    watch(() => {
-      const titles = props.router
-        .meta()
-        .flatMap((meta) => (meta.title === undefined ? [] : [meta.title]))
-      const title = titles[titles.length - 1]
-      if (title !== undefined && typeof document !== "undefined")
-        document.title = title
-    })
-    return nodes(MatchAt(props.router, 0))
+    const router = Context.getUnsafe(currentContext("RouterView"), Router)
+    return withRuntime(
+      () =>
+        router.runtime.provide((context) =>
+          Context.add(context, Router, router),
+        ),
+      () => {
+        watch(() => {
+          const titles = router
+            .meta()
+            .flatMap((meta) => (meta.title === undefined ? [] : [meta.title]))
+          const title = titles[titles.length - 1]
+          if (title !== undefined && typeof document !== "undefined")
+            document.title = title
+        })
+        return nodes(MatchAt(router, 0))
+      },
+    )
   })
 
 /** The page argument for `match`: its typed data, kept by identity while the page is mounted. */
 const handleOf = (
-  router: Router,
+  router: RouterShape,
   match: Match,
 ): MatchHandle<AnyTypedRoute> => ({
   data: () => match.data(),
@@ -175,9 +182,11 @@ const handleOf = (
   context: () => match.context(),
   setSearch: (update, options) => {
     const search = { ...match.search.peek(), ...update(match.search.peek()) }
-    router.navigate(
-      printHref(match.route, { params: match.params, search }),
-      options,
+    Effect.runSync(
+      router.navigate(
+        printHref(match.route, { params: match.params, search }),
+        options,
+      ),
     )
   },
 })
@@ -213,46 +222,42 @@ const isActive = (
  */
 export const Link: <T extends AnyTypedRoute>(
   props: LinkProps<T>,
-) => View<"a", never> = component(
-  <T extends AnyTypedRoute>(props: LinkProps<T>): View<"a", never> => {
-    const router = routerFor("Link")
-    const { to, params, search, hash, preload, children, ...rest } =
-      props as LinkProps<T> & {
-        readonly params?: Record<string, unknown>
-        readonly search?: Record<string, unknown>
-        readonly hash?: string
-      }
-    const href = printHref(to, { params, search, hash })
-    const intent = preload ?? router.defaults.preload
-    return element("a", {
-      ...rest,
-      href,
-      "data-status": () =>
-        isActive(router.location(), href, false) ? "active" : undefined,
-      "aria-current": () =>
-        isActive(router.location(), href, true) ? "page" : undefined,
-      onClick: (event: MouseEvent) => {
-        if (
-          event.defaultPrevented ||
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return
-        event.preventDefault()
-        router.navigate(href)
-      },
-      onMouseEnter: () => intent === "intent" && router.preload(href),
-      onFocus: () => intent === "intent" && router.preload(href),
-      onTouchStart: () => intent === "intent" && router.preload(href),
-      onMouseLeave: () => router.cancelPreload(href),
-      children,
-    })
-  },
-)
-
-/** A thin bar while a navigation loads, for the layout. */
-export const usePending = (): Accessor<boolean> =>
-  routerFor("usePending").pending
+) => View<"a", never> = component(function Link<T extends AnyTypedRoute>(
+  props: LinkProps<T>,
+): View<"a", never> {
+  const router = routerFor("Link")
+  const { to, params, search, hash, preload, children, ...rest } =
+    props as LinkProps<T> & {
+      readonly params?: Record<string, unknown>
+      readonly search?: Record<string, unknown>
+      readonly hash?: string
+    }
+  const href = printHref(to, { params, search, hash })
+  const intent = preload ?? router.defaults.preload
+  return element("a", {
+    ...rest,
+    href,
+    "data-status": () =>
+      isActive(router.location(), href, false) ? "active" : undefined,
+    "aria-current": () =>
+      isActive(router.location(), href, true) ? "page" : undefined,
+    onClick: (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return
+      event.preventDefault()
+      Effect.runSync(router.navigate(href))
+    },
+    onMouseEnter: () => intent === "intent" && router.preload(href),
+    onFocus: () => intent === "intent" && router.preload(href),
+    onTouchStart: () => intent === "intent" && router.preload(href),
+    onMouseLeave: () => router.cancelPreload(href),
+    children,
+  })
+})
