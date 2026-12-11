@@ -54,7 +54,7 @@ prototype changed, which made the signal graph benchmark 35% slower.
 
 | App                                                            | What it uses                                              |     Size |
 | -------------------------------------------------------------- | --------------------------------------------------------- | -------: |
-| counter ([counter.sigil.ts](../bench/vs/counter.sigil.ts))     | signals + `h` + DOM host                                  |  12.6 kB |
+| counter ([counter.sigil.ts](../bench/vs/counter.sigil.ts))     | signals + `h` + DOM host, no Effect                       |   2.6 kB |
 | two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts)) | + router, a loader, Effect runtime, Schema                |  44.7 kB |
 | todos                                                          | + router, KeyValueStore, yumcss classes                   |  51.6 kB |
 | dashboard                                                      | + effect-machine, `resource`, SSE, Schedule               |  70.3 kB |
@@ -62,9 +62,9 @@ prototype changed, which made the signal graph benchmark 35% slower.
 | effect-ui-kit                                                  | + effect/ui                                               | 101.4 kB |
 | react-kit                                                      | + React 19                                                | 121.1 kB |
 
-**The counter is too big.** A signals-only app should not bundle Effect, but `renderUnsafe` now builds an
-Effect runtime for every render (`runtimeUnsafe` in [render/scoped.ts](../packages/sigil/src/render/scoped.ts)),
-so about 10 kB of Effect comes along. It is the first item under "Next obvious steps".
+A signals-only app bundles no Effect: `renderUnsafe` builds plain components without an Effect runtime, and
+`render` (a scoped Effect) is the one that brings it. [bundle.test.ts](../packages/sigil/test/bundle.test.ts)
+fails if Effect leaks into the counter again or it passes 4 kB.
 
 effect-machine costs about 13 kB (actor runtime, machine, transitions) plus Effect `Schema`, because states and
 events are Schemas (about 10 kB if the app had none), plus the actor mailbox's `PubSub`, `Queue` and
@@ -127,18 +127,16 @@ imported eagerly, and loads both in headless Chrome (median of 7, JS bodies gzip
 
 ## Next obvious steps (not done)
 
-1. **Keep Effect out of signals-only apps.** `renderUnsafe` should not build an Effect runtime unless a
-   component body is an Effect; the counter would go back from 12.6 kB to about 3 kB.
-2. **Hot module replacement for components.** Today an edited view reloads the page (state is lost). A
+1. **Hot module replacement for components.** Today an edited view reloads the page (state is lost). A
    `@sigil/vite` transform that wraps `component(...)` exports and swaps them in place, as solid-refresh does,
    would keep signals and router state across edits.
-3. **Heap is 3× vanilla** (5.1 vs 1.7 MB for 1k rows). The remaining cost is one owner + dispose closure
+2. **Heap is 3× vanilla** (5.1 vs 1.7 MB for 1k rows). The remaining cost is one owner + dispose closure
    per row, one `Computation` per binding (class, label), and three closures per signal. Next: rows without
    reactive bindings should not get an owner; a lighter computation class for leaf DOM bindings (no children,
    no context map).
-4. **Event delegation** (one listener per event type at the mount root, as Solid does) would remove
+3. **Event delegation** (one listener per event type at the mount root, as Solid does) would remove
    `addEventListener` per element, but changes `currentTarget` and needs a delegation root for every host
    mount (islands, portals). Measure before adopting.
-5. **Template cloning** (`cloneNode` of a static row skeleton) is what makes vanilla 15% faster on create. It
+4. **Template cloning** (`cloneNode` of a static row skeleton) is what makes vanilla 15% faster on create. It
    needs either a compiler or cached tagged templates (see [solid-and-atom.md](research/solid-and-atom.md) §4
    ideas 5–6).

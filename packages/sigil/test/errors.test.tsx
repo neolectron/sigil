@@ -98,9 +98,13 @@ describe("mistakes", () => {
     const needs: Equals<Needs<typeof program>, Router | Scope.Scope> = true
     void needs
     expect(() =>
-      renderUnsafe(
-        Link({ to: rootRoute, children: "home" }),
-        document.createElement("div"),
+      Effect.runSync(
+        Effect.scoped(
+          render(
+            Link({ to: rootRoute, children: "home" }),
+            document.createElement("div"),
+          ),
+        ),
       ),
     ).toThrow(
       "Link needs a Router: render it inside RouterView(), or give it one with provideService(Router, router)",

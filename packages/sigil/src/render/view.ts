@@ -279,7 +279,7 @@ const runtimeOf = (caller: string): Runtime => {
   const runtime = getOwner()?.runtime
   if (runtime === undefined)
     throw new Error(
-      `sigil: ${caller} was built outside a renderer: build views inside render, renderTree or mount`,
+      `sigil: ${caller} needs an Effect runtime: render it with \`render\`, \`renderTree\` or \`mount\` (scoped Effects). \`renderUnsafe\` and \`renderTreeUnsafe\` only build views whose components are plain functions`,
     )
   return runtime
 }
@@ -505,16 +505,18 @@ export const For = <T, V extends Child>(props: {
 
 /**
  * Renders `child` into `container` with `host`, under a fresh owner whose
- * component bodies run with `runtime` (`makeRuntime`). Returns its dispose.
+ * component bodies run with `runtime` (`makeRuntime`). Without one, only plain
+ * components can be built, and Effect stays out of the bundle. Returns its
+ * dispose.
  */
 export const mountUnsafe = (
   host: Host,
   child: Child,
   container: HostNode,
-  runtime: Runtime,
+  runtime?: Runtime,
 ): (() => void) =>
   owner((dispose) => {
-    getOwner()!.runtime = runtime
+    if (runtime !== undefined) getOwner()!.runtime = runtime
     return withHost(host, () => {
       const start = host.createMarker("sigil")
       const end = host.createMarker("/sigil")

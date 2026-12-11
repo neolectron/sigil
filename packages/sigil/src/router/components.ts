@@ -222,9 +222,9 @@ const isActive = (
  */
 export const Link: <T extends AnyTypedRoute>(
   props: LinkProps<T>,
-) => View<"a", never> = component(function Link<T extends AnyTypedRoute>(
+) => View<"a", Scope.Scope> = component(function Link<T extends AnyTypedRoute>(
   props: LinkProps<T>,
-): View<"a", never> {
+): View<"a", Scope.Scope> {
   const router = routerFor("Link")
   const { to, params, search, hash, preload, children, ...rest } =
     props as LinkProps<T> & {

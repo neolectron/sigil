@@ -1,12 +1,20 @@
+import { Effect, Exit, Scope } from "effect"
 import { describe, expect, it } from "vitest"
-import { For, renderUnsafe, Show } from "sigil/dom"
+import { For, render, Show, type ServiceFreeChild } from "sigil/dom"
 import { signal } from "sigil/signal"
+
+/** JSX may hold Effect component bodies, so it renders with `render`. */
+const renderJsx = (child: ServiceFreeChild, container: Node) => {
+  const scope = Scope.makeUnsafe()
+  Effect.runSync(render(child, container).pipe(Scope.provide(scope)))
+  return () => Effect.runSync(Scope.close(scope, Exit.void))
+}
 
 describe("dom", () => {
   it("updates a text binding in place without rebuilding the element", () => {
     const count = signal(0)
     const container = document.createElement("div")
-    renderUnsafe(
+    renderJsx(
       <p class={() => (count() > 0 ? "on" : "off")}>Count: {count}</p>,
       container,
     )
@@ -26,7 +34,7 @@ describe("dom", () => {
     ])
     let built = 0
     const container = document.createElement("ul")
-    renderUnsafe(
+    renderJsx(
       <For each={items} key={(item) => item.id}>
         {(item) => {
           built++
@@ -52,7 +60,7 @@ describe("dom", () => {
     const outer = signal("a")
     const inner = signal(1)
     const container = document.createElement("div")
-    renderUnsafe(
+    renderJsx(
       <div>
         {() =>
           outer() === "a" ? (
@@ -73,7 +81,7 @@ describe("dom", () => {
   it("swaps branches with Show and disposes the hidden one", () => {
     const open = signal(false)
     const container = document.createElement("div")
-    renderUnsafe(
+    renderJsx(
       <Show when={open} fallback={<span>closed</span>}>
         <b>open</b>
       </Show>,

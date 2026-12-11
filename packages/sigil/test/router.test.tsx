@@ -11,7 +11,7 @@ import {
 import { TestClock } from "effect/testing"
 import { it } from "@effect/vitest"
 import { afterEach, describe, expect } from "vitest"
-import { provideService, render, renderUnsafe } from "sigil/dom"
+import { provideService, render } from "sigil/dom"
 import { History, Link, Outlet, Route, Router, RouterView } from "sigil/router"
 
 const calls: Record<string, number> = {}
@@ -186,14 +186,14 @@ describe("router", () => {
       yield* settled
       const link = document.createElement("div")
       container.append(link)
-      renderUnsafe(
+      yield* render(
         provideService(
           Link({ to: postRoute, params: { id: 7 }, children: "seven" }),
           Router,
           router,
         ),
         link,
-      )
+      ).pipe(Scope.provide(yield* Scope.make()))
       router.preload(postRoute.href({ params: { id: 7 } }))
       yield* Effect.sleep(router.defaults.preloadDelay + 30)
       expect(calls["post 7"]).toBe(1)
@@ -270,14 +270,14 @@ describe("router", () => {
       yield* settled
       const holder = document.createElement("div")
       container.append(holder)
-      renderUnsafe(
+      yield* render(
         provideService(
           Link({ to: postsRoute, children: "posts" }),
           Router,
           router,
         ),
         holder,
-      )
+      ).pipe(Scope.provide(yield* Scope.make()))
       expect(holder.querySelector("a")?.getAttribute("data-status")).toBe(
         "active",
       )

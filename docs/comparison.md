@@ -21,20 +21,20 @@ The machine was shared with other work. **Treat gaps under 10% as noise**; media
 
 | Metric                                         | sigil                                  | effect/ui                     | TanStack + React 19            | Solid 2                  | How measured                                                                     |
 | ---------------------------------------------- | -------------------------------------- | ----------------------------- | ------------------------------ | ------------------------ | -------------------------------------------------------------------------------- |
-| jfb: create 1k rows (vanilla 38.5 ms)          | 45.7 ms                                | 44.5 ms                       | 47.1 ms                        | **39.8 ms**              | [run.ts](../bench/run.ts)                                                        |
-| jfb: create 10k rows (vanilla 399 ms)          | 464 ms                                 | 442 ms                        | 665 ms                         | **403 ms**               | [run.ts](../bench/run.ts)                                                        |
-| jfb: select row                                | **0.1 ms**                             | 0.9 ms                        | 0.9 ms                         | 0.2 ms                   | [run.ts](../bench/run.ts)                                                        |
-| jfb: swap rows                                 | 4.2 ms                                 | 4.8 ms                        | 41.7 ms                        | **4.1 ms**               | [run.ts](../bench/run.ts)                                                        |
-| jfb: heap after 1k rows (vanilla 1.7 MB)       | 4.9 MB                                 | 4.6 MB                        | 4.7 MB                         | **3.6 MB**               | [run.ts](../bench/run.ts)                                                        |
+| jfb: create 1k rows (vanilla 38.3 ms)          | 43.4 ms                                | 45.4 ms                       | 44.6 ms                        | **39.0 ms**              | [run.ts](../bench/run.ts)                                                        |
+| jfb: create 10k rows (vanilla 394 ms)          | 457 ms                                 | 433 ms                        | 569 ms                         | **398 ms**               | [run.ts](../bench/run.ts)                                                        |
+| jfb: select row                                | **0.1 ms**                             | 0.9 ms                        | 0.8 ms                         | 0.2 ms                   | [run.ts](../bench/run.ts)                                                        |
+| jfb: swap rows                                 | 4.2 ms                                 | 4.8 ms                        | 40.0 ms                        | **3.7 ms**               | [run.ts](../bench/run.ts)                                                        |
+| jfb: heap after 1k rows (vanilla 1.7 MB)       | 5.1 MB                                 | 4.3 MB                        | 4.7 MB                         | **3.6 MB**               | [run.ts](../bench/run.ts)                                                        |
 | DOM writes for one counter click               | 1 text node                            | 1 text node                   | 1 text node                    | 1 text node              | [granularity.ts](../bench/vs/granularity.ts)                                     |
 | Code re-run per click, count lifted two levels | **1 accessor**                         | 4 views, one builds 1000 `li` | 3 memoised components          | **1 JSX expression**     | [granularity.ts](../bench/vs/granularity.ts)                                     |
 | Click, counter beside 1000 items (one comp.)   | **0.03 ms**                            | 0.15 ms                       | 0.33 ms                        | 0.04 ms                  | [granularity.ts](../bench/vs/granularity.ts)                                     |
 | Heap for 10 000 bound text nodes               | 6.4 MB                                 | **2.8 MB**                    | 2.9 MB                         | 5.4 MB                   | [granularity.ts](../bench/vs/granularity.ts)                                     |
 | Bundle, counter (min+gzip)                     | **2.6 kB**                             | 56.7 kB                       | 65.9 kB                        | 11.4 kB                  | [measure.ts](../bench/size/measure.ts) `--app`                                   |
 | Bundle, list + form                            | **3.5 kB**                             | 57.8 kB                       | 66.1 kB                        | 21.7 kB                  | [measure.ts](../bench/size/measure.ts) `--app`                                   |
-| Bundle, two-route app with a loader            | 37.6 kB                                | 109.7 kB                      | 92.7 kB                        | **22.4 kB**              | [measure.ts](../bench/size/measure.ts) `--app`                                   |
-| Cold first render, counter                     | **17 ms**                              | 45 ms                         | 42 ms                          | 29 ms                    | [startup.ts](../bench/vs/startup.ts)                                             |
-| Cold first render, 1000 rows (two runs)        | 45–54 ms                               | 66–78 ms                      | 65–84 ms                       | 46–47 ms                 | [startup.ts](../bench/vs/startup.ts)                                             |
+| Bundle, two-route app with a loader            | 44.7 kB                                | 109.7 kB                      | 92.7 kB                        | **22.4 kB**              | [measure.ts](../bench/size/measure.ts) `--app`                                   |
+| Cold first render, counter                     | **19 ms**                              | 51 ms                         | 44 ms                          | 31 ms                    | [startup.ts](../bench/vs/startup.ts)                                             |
+| Cold first render, 1000 rows                   | **45 ms**                              | 71 ms                         | 67 ms                          | 48 ms                    | [startup.ts](../bench/vs/startup.ts)                                             |
 | Code, list + form app (lines / tokens)         | **60 / 380**                           | 78 / 609                      | 66 / 399 (no JSX)              | 63 / 389                 | [ceremony.ts](../bench/vs/ceremony.ts)                                           |
 | Hovering a link, router defaults               | **fetches code and data**              | nothing                       | nothing                        | nothing                  | [routing.ts](../bench/vs/routing.ts)                                             |
 | Click → page after 400 ms hover (data 300 ms)  | **3 ms**                               | 331 ms                        | 310 ms                         | 305 ms                   | [routing.ts](../bench/vs/routing.ts)                                             |
@@ -47,7 +47,7 @@ The machine was shared with other work. **Treat gaps under 10% as noise**; media
 
 **Where sigil loses.** Solid 2 renders and creates rows fastest of the four (its compiler clones templates),
 holds the least heap on the table, and ships the smallest routed app: sigil's two-route app carries Effect and
-Schema (37.6 kB against 22.4 kB). effect/ui and React keep far less memory per dynamic text node (2.8–2.9 MB
+Schema (44.7 kB against 22.4 kB). effect/ui and React keep far less memory per dynamic text node (2.8–2.9 MB
 against 6.4 MB per 10 000). **Where it wins:** the smallest bundles for apps that don't route, the fastest cold
 start on small apps, one function re-run per change, the only `ul`/`li` content-model check, services checked
 at compile time like effect/ui's, and the only router that preloads on hover by default.
@@ -78,21 +78,20 @@ synchronously (`flush()`, `flushSync`); effect/ui is awaited through its microta
 
 | operation (ms)        | vanilla |  sigil | Solid 2 | effect/ui | React 19 |
 | --------------------- | ------: | -----: | ------: | --------: | -------: |
-| create 1k rows        |    38.5 |   45.7 |    39.8 |      44.5 |     47.1 |
-| replace 1k rows       |    42.8 |   47.0 |    43.2 |      48.9 |     54.3 |
-| update every 10th     |     9.9 |   10.1 |    10.2 |      12.3 |     12.0 |
-| select row            |     0.1 |    0.1 |     0.2 |       0.9 |      0.9 |
-| swap rows             |     3.4 |    4.2 |     4.1 |       4.8 |     41.7 |
-| remove row            |     3.4 |    4.1 |     3.7 |       4.5 |      4.4 |
-| create 10k rows       |   398.9 |  463.9 |   402.7 |     442.4 |    665.4 |
-| append 1k to 1k       |    41.5 |   49.7 |    44.5 |      50.3 |     50.1 |
-| clear 1k rows         |     3.6 |    4.5 |     4.0 |       3.8 |      8.9 |
-| heap after 1k rows    |  1.7 MB | 4.9 MB |  3.6 MB |    4.6 MB |   4.7 MB |
+| create 1k rows        |    38.3 |   43.4 |    39.0 |      45.4 |     44.6 |
+| replace 1k rows       |    40.6 |   47.5 |    44.3 |      49.6 |     52.7 |
+| update every 10th     |     9.6 |   10.4 |    10.3 |      12.1 |     11.5 |
+| select row            |     0.1 |    0.1 |     0.2 |       0.9 |      0.8 |
+| swap rows             |     3.5 |    4.2 |     3.7 |       4.8 |     40.0 |
+| remove row            |     3.4 |    4.1 |     3.6 |       4.7 |      4.2 |
+| create 10k rows       |   394.4 |  456.6 |   397.9 |     433.3 |    568.9 |
+| append 1k to 1k       |    44.3 |   48.0 |    45.7 |      51.6 |     48.6 |
+| clear 1k rows         |     3.4 |    4.3 |     3.8 |       3.6 |      6.7 |
+| heap after 1k rows    |  1.7 MB | 5.1 MB |  3.6 MB |    4.3 MB |   4.7 MB |
 | node moves for a swap |       4 |      4 |       4 |         4 |    1 994 |
 
 Solid ([solid.solid.tsx](../bench/dom/src/solid.solid.tsx): a signal per label, keyed `<For>`, selection as a
-`createProjection`) is within 5% of vanilla everywhere and 10–15% ahead of sigil on create, replace, append and
-10k rows. sigil keeps its lead on select. React's swap re-inserts 1994 nodes.
+`createProjection`) is within 5% of vanilla everywhere and 5–15% ahead of sigil on create, replace and 10k rows. sigil keeps its lead on select. React's swap re-inserts 1994 nodes.
 
 ## 2. Update granularity
 
@@ -123,7 +122,7 @@ Each app built alone as an application by Vite 8 with `@sigil/vite`'s tree-shaki
 | -------------------- | ----: | --------: | ------------------: | ------: |
 | counter              |   2.6 |      56.7 |   65.9 (React only) |    11.4 |
 | list + form          |   3.5 |      57.8 |   66.1 (React only) |    21.7 |
-| two-route app, in kB |  37.6 |     109.7 |                92.7 |    22.4 |
+| two-route app, in kB |  44.7 |     109.7 |                92.7 |    22.4 |
 
 The two-route app ([router.sigil.ts](../bench/vs/router.sigil.ts) and its siblings): `/` and `/items/:id` with
 a number param, a `tab` search param with a default, data that waits a configurable delay, and the item page in
@@ -133,15 +132,15 @@ because of `createStore`.
 ## 4. Cold startup
 
 Fresh browser context per sample, served by `vite preview`; time from navigation to the app's content in the
-DOM. Median of 15. The 1000-row numbers moved up to 20% between two runs; both are shown in the summary.
+DOM. Median of 15, measured 2026-12-11.
 
 | page        | sigil | effect/ui | React 19 | Solid 2 | sigil ×4 CPU | effect/ui ×4 | React ×4 | Solid ×4 |
 | ----------- | ----: | --------: | -------: | ------: | -----------: | -----------: | -------: | -------: |
-| counter     |    17 |        45 |       42 |      29 |           42 |          140 |      131 |       79 |
-| list + form |    18 |        47 |       49 |      29 |           45 |          165 |      137 |       89 |
-| 1000 rows   |    54 |        78 |       65 |      47 |          178 |          226 |      214 |      116 |
+| counter     |    19 |        51 |       44 |      31 |           51 |          146 |      134 |       77 |
+| list + form |    19 |        49 |       44 |      30 |           49 |          146 |      141 |       86 |
+| 1000 rows   |    45 |        71 |       67 |      48 |          143 |          225 |      221 |      146 |
 
-Vanilla renders 1000 rows in 27 ms (74 ms at ×4).
+Vanilla renders 1000 rows in 25 ms (75 ms at ×4).
 
 ## 5. Routing defaults
 

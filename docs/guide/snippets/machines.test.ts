@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Event, Machine, simulate, State } from "effect-machine"
 import { TestClock } from "effect/testing"
 import { expect } from "vitest"
-import { component, h, renderUnsafe } from "sigil/dom"
+import { component, h, render } from "sigil/dom"
 import {
   anatomy,
   Elements,
@@ -76,26 +76,28 @@ const connect = (
   }),
 })
 
-it("connect turns a handle into part props; bind spreads them", () => {
-  const container = document.createElement("div")
-  renderUnsafe(
-    component(() =>
-      Effect.gen(function* () {
-        const api = connect(yield* useMachine(timer, { name: "timer" }))
-        return h.div(
-          { bind: api.root },
-          h.button({ bind: api.toggle }, "toggle"),
-        )
-      }),
-    )(),
-    container,
-  )
-  const button = container.querySelector("button")!
-  button.click()
+it.live("connect turns a handle into part props; bind spreads them", () =>
+  Effect.gen(function* () {
+    const container = document.createElement("div")
+    yield* render(
+      component(() =>
+        Effect.gen(function* () {
+          const api = connect(yield* useMachine(timer, { name: "timer" }))
+          return h.div(
+            { bind: api.root },
+            h.button({ bind: api.toggle }, "toggle"),
+          )
+        }),
+      )(),
+      container,
+    )
+    const button = container.querySelector("button")!
+    button.click()
 
-  expect(button.getAttribute("aria-pressed")).toBe("true")
-  expect(
-    container.querySelector("[data-part=root]")!.getAttribute("data-state"),
-  ).toBe("Running")
-  expect(button.getAttribute("data-component")).toBe("timer")
-})
+    expect(button.getAttribute("aria-pressed")).toBe("true")
+    expect(
+      container.querySelector("[data-part=root]")!.getAttribute("data-state"),
+    ).toBe("Running")
+    expect(button.getAttribute("data-component")).toBe("timer")
+  }).pipe(Effect.scoped),
+)

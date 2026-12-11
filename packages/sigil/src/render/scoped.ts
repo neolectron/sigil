@@ -112,25 +112,6 @@ export const makeRuntime: Effect.Effect<Runtime, never, Scope.Scope> =
   })
 
 /**
- * For `renderUnsafe` / `renderTreeUnsafe`: no Scope to wait on, so teardown is
- * not awaited, and no logger: an unhandled failure is reported as an uncaught
- * error, after the render.
- */
-export const runtimeUnsafe = (): Runtime =>
-  runtimeOf(
-    Context.make(Scope.Scope, Scope.makeUnsafe()),
-    (finalizers) => {
-      Effect.runFork(finalizers)
-    },
-    (component, cause) =>
-      queueMicrotask(() => {
-        throw new Error(`sigil: component "${component}" failed`, {
-          cause: Cause.squash(cause),
-        })
-      }),
-  )
-
-/**
  * Mounts for the lifetime of the Scope. The view's services (`R` of its
  * components) are required here, so a missing one is a type error:
  * `Layer.effectDiscard(mount(host, App(), el))` is the app.
@@ -154,19 +135,21 @@ export const provideService: {
   <I, S>(
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): <T extends string, R>(self: View<T, R>) => View<T, Exclude<R, I>>
+  ): <T extends string, R>(
+    self: View<T, R>,
+  ) => View<T, Exclude<R, I> | Scope.Scope>
   <T extends string, R, I, S>(
     self: View<T, R>,
     tag: Context.Key<I, S>,
     service: NoInfer<S>,
-  ): View<T, Exclude<R, I>>
+  ): View<T, Exclude<R, I> | Scope.Scope>
 } = dual(
   3,
   <T extends string, R, I, S>(
     self: View<T, R>,
     tag: Context.Key<I, S>,
     service: S,
-  ): View<T, Exclude<R, I>> =>
+  ): View<T, Exclude<R, I> | Scope.Scope> =>
     view(() =>
       withRuntime(
         (runtime) =>

@@ -1,5 +1,5 @@
 import { Effect, type Scope } from "effect"
-import { mount, runtimeUnsafe } from "../render/scoped.ts"
+import { mount } from "../render/scoped.ts"
 import type { Runtime } from "../signal/services.ts"
 import {
   type Child,
@@ -129,18 +129,15 @@ const insertOne = (
 
 /**
  * Renders into a tree root outside Effect; returns the root and dispose. Only
- * for views that need no services, unless a `runtime` (`yield* makeRuntime`) runs
+ * for views that need nothing (no Effect component bodies), unless a `runtime` (`yield* makeRuntime`) runs
  * their component bodies.
  */
 export function renderTreeUnsafe<C extends Child>(
   child: C &
-    ([Exclude<ServicesOf<C>, Scope.Scope>] extends [never]
+    ([ServicesOf<C>] extends [never]
       ? unknown
       : {
-          readonly "needs `renderTree` (a scoped Effect) to provide": Exclude<
-            ServicesOf<C>,
-            Scope.Scope
-          >
+          readonly "needs `renderTree` (a scoped Effect) to provide": ServicesOf<C>
         }),
   options?: { readonly onChange?: () => void },
 ): { readonly root: TreeFragment; readonly dispose: () => void }
@@ -158,7 +155,7 @@ export function renderTreeUnsafe(
     treeHost(options.onChange),
     child,
     n(root),
-    options.runtime ?? runtimeUnsafe(),
+    options.runtime,
   )
   return { root, dispose }
 }

@@ -1,5 +1,5 @@
 import type { Effect, Scope } from "effect"
-import { mount, runtimeUnsafe } from "../render/scoped.ts"
+import { mount } from "../render/scoped.ts"
 import {
   type Child,
   type Host,
@@ -131,21 +131,19 @@ export const domHost: Host = {
 
 /**
  * Renders into a DOM container under a fresh owner, outside Effect; returns
- * its dispose. Only for views that need no services: a view whose components
- * have Effect bodies needs `render`.
+ * its dispose. Only for views that need nothing, not even a Scope: a view with
+ * Effect component bodies, or JSX (whose type cannot say), needs `render`. In
+ * exchange a signals-only app does not bundle Effect.
  */
 export const renderUnsafe = <C extends Child>(
   child: C &
-    ([Exclude<ServicesOf<C>, Scope.Scope>] extends [never]
+    ([ServicesOf<C>] extends [never]
       ? unknown
       : {
-          readonly "needs `render` (a scoped Effect) to provide": Exclude<
-            ServicesOf<C>,
-            Scope.Scope
-          >
+          readonly "needs `render` (a scoped Effect) to provide": ServicesOf<C>
         }),
   container: Node,
-): (() => void) => mountUnsafe(domHost, child, n(container), runtimeUnsafe())
+): (() => void) => mountUnsafe(domHost, child, n(container))
 
 /** Renders into a DOM container for the lifetime of the Scope; requires the view's services. */
 export const render = <C extends Child>(

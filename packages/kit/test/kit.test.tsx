@@ -1,9 +1,9 @@
 import { it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Exit, Scope } from "effect"
 import { simulate } from "effect-machine"
 import { afterEach, expect } from "vitest"
 import { Dialog, Tabs } from "@sigil/kit"
-import { component, renderUnsafe, type ServiceFreeChild } from "sigil/dom"
+import { component, render, type ServiceFreeChild } from "sigil/dom"
 import { Elements, makeElements, useMachine } from "sigil/machine"
 import { signal, watch } from "sigil/signal"
 
@@ -16,7 +16,9 @@ afterEach(() => {
 const mount = (child: ServiceFreeChild) => {
   const container = document.createElement("div")
   document.body.append(container)
-  disposers.push(renderUnsafe(child, container))
+  const scope = Scope.makeUnsafe()
+  Effect.runSync(render(child, container).pipe(Scope.provide(scope)))
+  disposers.push(() => Effect.runFork(Scope.close(scope, Exit.void)))
   return container
 }
 
