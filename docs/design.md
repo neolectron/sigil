@@ -193,10 +193,10 @@ sequenceDiagram
   participant L as loaders (parallel)
   participant UI as matches signal
   H->>R: push /notes/3 (interrupts the previous navigation fiber)
-  R->>R: FindMyWay.find → branch [root, notes, note]; decode params + search
+  R->>R: FindMyWay.find → branch [root, notes, note], then decode params + search
   R->>B: root → notes → note, context accumulates
   B-->>R: Redirect → history.replace, stop
-  R->>L: kept matches reuse data; others go through the cache
+  R->>L: kept matches reuse data, others go through the cache
   alt all loaded within pendingMs (1000)
     L-->>R: outcomes
   else too slow

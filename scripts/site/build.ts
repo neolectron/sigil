@@ -232,6 +232,19 @@ const stackLabels: Record<string, string> = {
   solid: "Solid 2",
 }
 
+/**
+ * Mermaid ends a statement at `;`, so a `;` inside a message or label breaks
+ * the diagram in the browser ("Syntax error in text"). Caught here instead.
+ */
+const mermaidChecked = (file: string, text: string): string => {
+  const line = text.split("\n").find((l) => l.includes(";"))
+  if (line !== undefined)
+    throw new Error(
+      `${file}: a mermaid diagram contains ";", which mermaid reads as the end of a statement: "${line.trim()}". Use "," instead`,
+    )
+  return text
+}
+
 /** Renders one markdown file, rewriting its relative links for the site. */
 const renderDoc = (file: string, graded = false): string => {
   const page = pageOf(file)!
@@ -320,7 +333,7 @@ const renderDoc = (file: string, graded = false): string => {
     }
   renderer.code = ({ text, lang }: Tokens.Code) =>
     lang === "mermaid"
-      ? `<pre class="mermaid">${escape(text)}</pre>`
+      ? `<pre class="mermaid">${escape(mermaidChecked(file, text))}</pre>`
       : highlight(text, lang?.split(/\s/)[0])
   return marked.parse(read(file), { renderer, gfm: true, async: false })
 }
