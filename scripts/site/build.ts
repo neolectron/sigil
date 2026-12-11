@@ -141,13 +141,22 @@ blockquote { margin:12px 0; padding:2px 14px; border-left:4px solid var(--accent
 .tabs button { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel);
   color:var(--fg); cursor:pointer }
 .tabs button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); font-weight:600 }
-.side { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px }
-.side section { min-width:0 }
-.side h3 { margin:0 0 6px; padding-left:8px; border-left:4px solid var(--c); font-size:15px }
-.side h3 small { color:var(--muted); font-weight:400 }
-.side pre { margin:0; font-size:12px; max-height:calc(100vh - 230px); overflow:auto }
-@media (max-width:1100px) { .side { grid-template-columns:repeat(2, minmax(0, 1fr)) } }
-@media (max-width:640px) { .side { grid-template-columns:minmax(0, 1fr) } .side pre { max-height:none } }
+.controls { position:sticky; top:41px; z-index:5; background:var(--bg); padding:10px 0; margin:0 0 8px;
+  border-bottom:1px solid var(--line) }
+.controls .tabs { margin:0 0 6px }
+.pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start }
+.pane { min-width:0 }
+.picker { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px }
+.picker button { font:inherit; font-size:13px; padding:5px 10px; border-radius:8px; cursor:pointer;
+  border:1px solid var(--line); border-left:4px solid var(--c); background:var(--panel); color:var(--fg) }
+.picker button small { color:var(--muted) }
+.picker button[aria-pressed="true"] { background:var(--code); border-color:var(--c); font-weight:600 }
+.pane .meta { font-size:13px; color:var(--muted); margin:0 0 6px }
+.pane pre { margin:0; font-size:13px; line-height:1.55; tab-size:2; border-top:4px solid var(--c) }
+.pane pre code { counter-reset:line }
+.pane pre .line::before { counter-increment:line; content:counter(line); display:inline-block; width:2.2em;
+  margin-right:1em; text-align:right; color:var(--muted); opacity:.6; user-select:none }
+@media (max-width:900px) { .pair { grid-template-columns:minmax(0,1fr) } .controls { position:static } }
 `
 
 const shell = (
@@ -409,40 +418,86 @@ const apps = [
     "The granularity benchmark page: one click, one text node.",
   ],
 ] as const
-const panels = apps
-  .map(([app, , description], i) => {
-    const columns = stacks
-      .map(([id, label, ext]) => {
-        const file = `bench/vs/${app}${ext}`
-        const source = read(file)
-        const lines = source.trimEnd().split("\n").length
-        return `<section style="--c:var(--${id})"><h3>${label} <small>${lines} lines · <a href="${repo}/blob/main/${file}">source</a></small></h3>${highlight(source, ext.endsWith(".tsx") ? "tsx" : "ts")}</section>`
-      })
-      .join("")
-    return `<div class="panel" data-app="${app}"${i === 0 ? "" : " hidden"}><p class="muted">${description}</p><div class="side">${columns}</div></div>`
-  })
-  .join("\n")
-const buttons = apps
+const sources = apps.map(([app]) =>
+  stacks.map(([id, label, ext]) => {
+    const file = `bench/vs/${app}${ext}`
+    const source = read(file)
+    return {
+      app,
+      id,
+      label,
+      file,
+      lines: source.trimEnd().split("\n").length,
+      html: highlight(source.trimEnd(), ext.endsWith(".tsx") ? "tsx" : "ts"),
+    }
+  }),
+)
+const blocks = sources
+  .flat()
   .map(
-    ([app, label], i) =>
-      `<button type="button" data-app="${app}" aria-pressed="${i === 0}">${label}</button>`,
+    (s) =>
+      `<template data-app="${s.app}" data-stack="${s.id}"><p class="meta">${s.lines} lines · <a href="${repo}/blob/main/${s.file}">${s.file}</a></p>${s.html}</template>`,
+  )
+  .join("\n")
+const picker = (side: string) =>
+  `<div class="picker" role="group" aria-label="${side} stack">${stacks
+    .map(
+      ([id, label]) =>
+        `<button type="button" data-stack="${id}" style="--c:var(--${id})">${label} <small data-lines="${id}"></small></button>`,
+    )
+    .join("")}</div>`
+const pane = (side: string) =>
+  `<section class="pane" data-side="${side}">${picker(side)}<div class="body"></div></section>`
+const appTabs = apps
+  .map(
+    ([app, label]) =>
+      `<button type="button" data-app="${app}">${label}</button>`,
   )
   .join("")
+const lineCounts = Object.fromEntries(
+  sources.map((row) => [
+    row[0]!.app,
+    Object.fromEntries(row.map((s) => [s.id, s.lines])),
+  ]),
+)
+const descriptions = Object.fromEntries(apps.map(([app, , d]) => [app, d]))
 write(
   "code.html",
   shell(
     "code.html",
     "Code side by side",
     `<h1>The same apps, side by side</h1>
-<p class="muted">Written the idiomatic way in each stack. These are the files the <a href="comparison.html">comparison</a> measures (bundle size, startup, granularity), so they are kept compiling and running.</p>
-<div class="tabs" role="group" aria-label="App">${buttons}</div>
-${panels}
+<p class="muted">Written the idiomatic way in each stack. These are the files the <a href="comparison.html">comparison</a> measures (bundle size, startup, granularity), so they are kept compiling and running. Pick an app, then the two stacks to compare; the URL keeps your choice.</p>
+<div class="controls"><div class="tabs" role="group" aria-label="App">${appTabs}</div><p class="muted" id="description"></p></div>
+<div class="pair">${pane("left")}${pane("right")}</div>
+${blocks}
 <script>
-for (const button of document.querySelectorAll(".tabs button"))
-  button.addEventListener("click", () => {
-    for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-pressed", String(b === button))
-    for (const panel of document.querySelectorAll(".panel")) panel.hidden = panel.dataset.app !== button.dataset.app
-  })
+const lines = ${JSON.stringify(lineCounts)}
+const descriptions = ${JSON.stringify(descriptions)}
+const state = { app: "counter", left: "sigil", right: "effect-ui" }
+const [app, left, right] = location.hash.slice(1).split("/")
+if (app in lines) state.app = app
+if (left in lines.counter) state.left = left
+if (right in lines.counter) state.right = right
+const show = () => {
+  for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-pressed", String(b.dataset.app === state.app))
+  document.getElementById("description").textContent = descriptions[state.app]
+  for (const pane of document.querySelectorAll(".pane")) {
+    const stack = state[pane.dataset.side]
+    for (const b of pane.querySelectorAll(".picker button")) b.setAttribute("aria-pressed", String(b.dataset.stack === stack))
+    for (const small of pane.querySelectorAll("[data-lines]")) small.textContent = lines[state.app][small.dataset.lines] + " lines"
+    pane.style.setProperty("--c", "var(--" + stack + ")")
+    const template = document.querySelector('template[data-app="' + state.app + '"][data-stack="' + stack + '"]')
+    pane.querySelector(".body").replaceChildren(template.content.cloneNode(true))
+  }
+  history.replaceState(null, "", "#" + [state.app, state.left, state.right].join("/"))
+}
+for (const b of document.querySelectorAll(".tabs button"))
+  b.addEventListener("click", () => { state.app = b.dataset.app; show() })
+for (const pane of document.querySelectorAll(".pane"))
+  for (const b of pane.querySelectorAll(".picker button"))
+    b.addEventListener("click", () => { state[pane.dataset.side] = b.dataset.stack; show() })
+show()
 </script>`,
     { wide: true },
   ),
