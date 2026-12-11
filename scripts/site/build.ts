@@ -288,6 +288,7 @@ const renderDoc = (file: string, graded = false): string => {
               const grade = grades.get(i) ?? "none"
               const stack = stackOf(header[i]!.text)
               if (
+                distinct.size > 1 &&
                 stack !== undefined &&
                 grade !== "none" &&
                 !/×/.test(header[i]!.text)
